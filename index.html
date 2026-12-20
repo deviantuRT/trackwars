@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Track Wars: Battle of the Years</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Track Wars">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0c0c0e">
+<meta name="claude:search" content="A music timeline party game in the style of Hitster. Players hear a song from a Spotify playlist and place it in the right spot on their personal timeline of release years. Dark, colorful card design for phones. Song years are checked against MusicBrainz first-release data.">
+<style>
+:root{--bg:#0c0c0e;--panel:#1a1a1d;--panel2:#232327;--line:#34343a;--text:#f2efe8;--muted:#9a978f;--accent:#ffb02e;--accent2:#ff4d3d;--ok:#4cff9a;--bad:#ff4d5e;--lcd:#9dffb0;
+  --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+html{background:var(--bg)}
+body{min-height:100vh;background:
+  radial-gradient(ellipse at 50% -10%,rgba(255,176,46,.16),transparent 55%),
+  repeating-linear-gradient(90deg,rgba(255,255,255,.018) 0 2px,transparent 2px 6px),
+  linear-gradient(#141416,#0b0b0c)}
+main{max-width:560px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 16px calc(150px + env(safe-area-inset-bottom))}
+/* header */
+.studio{position:relative;padding:14px 0 4px}
+.onair{display:inline-flex;align-items:center;gap:8px;font:700 12px/1 var(--mono);letter-spacing:.25em;color:var(--accent2);border:1px solid rgba(255,77,61,.5);border-radius:6px;padding:6px 10px;background:rgba(255,77,61,.08);box-shadow:0 0 18px rgba(255,77,61,.25),inset 0 0 10px rgba(255,77,61,.15);text-shadow:0 0 8px rgba(255,77,61,.8)}
+.led{width:8px;height:8px;border-radius:50%;background:var(--accent2);box-shadow:0 0 8px var(--accent2);animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.25}}
+h1{font-size:36px;line-height:1;letter-spacing:-.02em;margin:14px 0 0;font-weight:900;text-transform:uppercase;
+  background:linear-gradient(180deg,#fff 0%,#e6e1d6 45%,#9c978c 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+h1 span{display:block;font:700 13px/1 var(--mono);letter-spacing:.32em;color:var(--accent);-webkit-text-fill-color:var(--accent);margin-top:8px;text-shadow:0 0 12px rgba(255,176,46,.5)}
+.vu{display:flex;gap:3px;height:18px;align-items:flex-end;margin:14px 0 10px}
+.vu i{flex:1;height:100%;border-radius:2px;background:linear-gradient(0deg,#3ddc6a 0 60%,#ffd23e 60% 85%,#ff4d3d 85%);animation:vu 1s ease-in-out infinite alternate;transform-origin:bottom}
+.vu i:nth-child(3n){animation-duration:.7s}.vu i:nth-child(4n+1){animation-duration:1.3s}.vu i:nth-child(5n+2){animation-duration:.55s}
+@keyframes vu{0%{transform:scaleY(.2)}100%{transform:scaleY(1)}}
+h2{font:700 12px/1 var(--mono);text-transform:uppercase;letter-spacing:.2em;color:var(--accent);margin:0 0 12px;display:flex;align-items:center;gap:8px}
+h2::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 6px var(--accent)}
+.sub{color:var(--muted);margin:0 0 18px}
+/* rack panels */
+.panel{position:relative;background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:10px;padding:18px 22px;margin-bottom:14px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 8px 24px rgba(0,0,0,.45)}
+.panel::before,.panel::after{content:"";position:absolute;top:8px;width:7px;height:7px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#777,#2a2a2e);box-shadow:inset 0 0 0 1px #111}
+.panel::before{left:7px}.panel::after{right:7px}
+label{display:block;font:600 11px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}
+input,select{width:100%;padding:12px;border-radius:6px;border:1px solid #000;background:#0a0a0b;color:var(--lcd);font:15px var(--mono);box-shadow:inset 0 2px 6px rgba(0,0,0,.8),0 1px 0 rgba(255,255,255,.05)}
+input:focus,select:focus{outline:1px solid var(--accent);box-shadow:inset 0 2px 6px rgba(0,0,0,.8),0 0 12px rgba(255,176,46,.25)}
+button{font:600 15px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;border:1px solid #000;border-radius:8px;padding:12px 16px;cursor:pointer;color:var(--text);-webkit-tap-highlight-color:transparent;
+  background:linear-gradient(180deg,#3a3a40,#26262b);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 3px 0 #0a0a0b,0 4px 10px rgba(0,0,0,.4);transition:transform .05s,box-shadow .05s}
+button:active:not(:disabled){transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 1px 0 #0a0a0b}
+button.primary{background:linear-gradient(180deg,#ffc659,#ff9a1f);color:#1d1004;font-weight:800;letter-spacing:.06em;text-transform:uppercase;border-color:#7a4200;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 3px 0 #7a4200,0 0 24px rgba(255,160,40,.35)}
+button.ghost{background:transparent;border-color:transparent;box-shadow:none;color:var(--muted);padding:8px;font:600 12px var(--mono);letter-spacing:.1em;text-transform:uppercase}
+button:disabled{opacity:.35;cursor:default}
+.row{display:flex;gap:8px;align-items:center}
+.row>input{flex:1}
+.seg{display:flex;background:#0a0a0b;border-radius:8px;padding:5px;gap:5px;box-shadow:inset 0 2px 6px rgba(0,0,0,.8)}
+.seg button{flex:1;padding:11px 10px;color:var(--muted);font:700 12px var(--mono);letter-spacing:.12em;text-transform:uppercase;position:relative}
+.seg button::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#3a2a10;margin-right:8px;vertical-align:1px}
+.seg button.on{color:var(--text)}
+.seg button.on::before{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.note{font-size:14px;color:var(--muted);margin:10px 0 0}
+.warn{font-size:14px;color:#ffd08a;background:rgba(255,180,80,.08);border:1px solid rgba(255,180,80,.25);border-radius:8px;padding:10px 12px;margin-top:10px}
+.err{color:var(--bad);font-size:14px;margin-top:10px}
+code{background:#0a0a0b;border:1px solid var(--line);padding:2px 6px;border-radius:4px;font:13px var(--mono);color:var(--lcd);word-break:break-all}
+ol{padding-left:20px;margin:8px 0;color:var(--muted);font-size:14px}
+details summary{cursor:pointer}
+/* game */
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.chip{background:#0a0a0b;border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:13px var(--mono);color:var(--muted)}
+.chip.on{border-color:var(--accent);color:var(--text);box-shadow:0 0 10px rgba(255,176,46,.25)}
+.chip b{color:var(--lcd)}
+.turn{font:600 11px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+.turn b{display:block;font:800 26px/1.15 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:-.01em;text-transform:none;color:var(--text)}
+.mystery{position:relative;border-radius:12px;padding:20px;margin:14px 0;text-align:center;border:1px solid var(--line);
+  background:radial-gradient(circle at 50% 30%,rgba(255,176,46,.12),transparent 60%),linear-gradient(180deg,#26262b,#151517);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 10px 30px rgba(0,0,0,.5)}
+.deck{display:flex;flex-direction:column;align-items:center;gap:14px;margin:4px 0 16px}
+.vinyl{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;animation:spin 3.2s linear infinite;
+  background:radial-gradient(circle,transparent 0 30%,rgba(255,255,255,.06) 31%,transparent 32%,transparent 40%,rgba(255,255,255,.05) 41%,transparent 42%,transparent 52%,rgba(255,255,255,.05) 53%,transparent 54%,transparent 64%,rgba(255,255,255,.04) 65%,transparent 66%),
+    conic-gradient(from 0deg,#111,#2a2a2e 12%,#0d0d0f 25%,#2a2a2e 37%,#111 50%,#2a2a2e 62%,#0d0d0f 75%,#2a2a2e 87%,#111);
+  box-shadow:0 6px 24px rgba(0,0,0,.7),inset 0 0 0 2px #000}
+.vinyl .label{width:56px;height:56px;border-radius:50%;background:radial-gradient(circle,#0c0c0e 0 4px,var(--accent) 5px,#ff7a1a);display:grid;place-items:center;font:900 22px/1 system-ui;color:#1d1004}
+@keyframes spin{to{transform:rotate(360deg)}}
+.eq{display:flex;gap:4px;height:26px;align-items:flex-end}
+.eq i{width:8px;height:100%;border-radius:2px;background:linear-gradient(0deg,var(--accent),#ff4d3d);animation:vu .5s ease-in-out infinite alternate;transform-origin:bottom}
+.eq i:nth-child(2n){animation-duration:.8s}.eq i:nth-child(3n){animation-duration:.35s}.eq i:nth-child(4n){animation-duration:.65s}
+@media (prefers-reduced-motion:reduce){.vinyl,.vinyl .label,.eq i,.vu i,.led{animation:none}}
+.mystery .btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.peek{min-height:24px;margin-top:12px;font:14px var(--mono);color:var(--lcd)}
+.reveal{position:relative;border-radius:12px;padding:18px;margin:14px 0;display:flex;gap:14px;align-items:center;color:#15111f;border:1px solid rgba(0,0,0,.4);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 10px 30px rgba(0,0,0,.5)}
+.reveal img{width:84px;height:84px;border-radius:6px;object-fit:cover;flex:none;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.reveal .yr{font:900 46px/1 var(--mono);letter-spacing:-.02em}
+.reveal .t{font-weight:800;margin-top:6px}
+.verdict{text-align:center;font:800 16px var(--mono);letter-spacing:.15em;text-transform:uppercase;margin:6px 0 12px;padding:10px;border-radius:8px;background:#0a0a0b}
+.verdict.ok{color:var(--ok);text-shadow:0 0 10px rgba(76,255,154,.6);box-shadow:inset 0 0 0 1px rgba(76,255,154,.35)}
+.verdict.bad{color:var(--bad);text-shadow:0 0 10px rgba(255,77,94,.6);box-shadow:inset 0 0 0 1px rgba(255,77,94,.35)}
+.fix{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--muted);margin-bottom:10px}
+.fix input{width:100px;padding:8px}
+.timeline{display:flex;flex-direction:column;gap:6px}
+.tcard{position:relative;display:flex;gap:12px;align-items:center;border-radius:6px;padding:10px 12px 10px 18px;color:#15111f;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+.tcard::before{content:"";position:absolute;left:6px;top:8px;bottom:8px;width:4px;border-radius:2px;background:rgba(0,0,0,.25)}
+.tcard .yr{font:900 22px var(--mono);min-width:62px}
+.tcard .meta{font-size:14px;line-height:1.3;min-width:0}
+.tcard .meta div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tcard.new{outline:3px solid var(--ok);outline-offset:2px}
+.tcard.new.bad{outline-color:var(--bad);opacity:.75}
+.slot{border:1px dashed #4a4a52;background:transparent;box-shadow:none;color:var(--muted);padding:8px;border-radius:6px;font:12px var(--mono);letter-spacing:.1em;text-transform:uppercase}
+.slot.sel{border:1px solid var(--accent);color:var(--accent);background:rgba(255,176,46,.08);box-shadow:0 0 12px rgba(255,176,46,.25)}
+.bar{position:fixed;z-index:20;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(rgba(11,11,12,0),rgba(11,11,12,.97) 22px)}
+.bar .inner{max-width:560px;margin:0 auto;display:flex;gap:8px}
+.bar button{flex:1;padding:16px}
+.win{text-align:center;padding:30px 0 10px}
+.win .big{font-size:40px;font-weight:900;letter-spacing:-.02em}
+.choices{display:grid;gap:12px;margin-top:6px}
+.choice{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:22px 20px;border-radius:12px;
+  background:linear-gradient(180deg,#2c2c32,#1c1c20);border:1px solid var(--line)}
+.choice .ct{font:800 22px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--accent);text-shadow:0 0 12px rgba(255,176,46,.4)}
+.choice .ct::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent);margin-right:10px;vertical-align:3px}
+.choice .cd{font-size:14px;font-weight:400;color:var(--muted)}
+.modetag{font:700 12px var(--mono);letter-spacing:.15em;text-transform:uppercase;color:var(--accent)}
+.prow{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.prow>input{flex:1;min-width:0}
+.seg.mini{flex:none;padding:4px;gap:4px}
+.seg.mini button{flex:none;width:44px;padding:9px 0}
+.seg.mini button::before{display:none}
+.seg.mini button.on{background:linear-gradient(180deg,#ffc659,#ff9a1f);color:#1d1004}
+.chip small{color:var(--accent);font-size:11px}
+.timeline{gap:0;border-left:3px solid #4a4a52;padding-left:0;margin-right:4px}
+.timeline .tcard{border-radius:0 6px 6px 0;margin-right:64px}
+.gap{position:relative;height:16px}
+.gap::before{content:"";position:absolute;left:0;right:56px;top:50%;height:3px;margin-top:-1.5px;background:#4a4a52}
+.tab{position:absolute;right:0;top:50%;transform:translateY(-50%);z-index:2;padding:7px 12px;border-radius:6px;font:800 12px var(--mono);letter-spacing:.06em;text-transform:uppercase;
+  background:linear-gradient(180deg,#ffb455,#ff8a1f);color:#1d1004;border:1px solid #7a4200;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 0 #7a4200,0 4px 10px rgba(0,0,0,.5)}
+.tab:active:not(:disabled){transform:translateY(calc(-50% + 2px))}
+.tab.sel{background:linear-gradient(180deg,#7dffb5,#3ddc85);border-color:#0f6b3a;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 2px 0 #0f6b3a,0 0 16px rgba(76,255,154,.5)}
+.timeline .tcard.new{margin-top:6px;margin-bottom:6px}
+.scoreboard{position:sticky;top:0;z-index:5;margin:calc(-18px - env(safe-area-inset-top)) -16px 14px;padding:calc(10px + env(safe-area-inset-top)) 16px 12px;
+  background:linear-gradient(180deg,#ffbe4a,#ff8f1f);color:#1d1004;border-bottom:2px solid #7a4200;box-shadow:0 6px 20px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.5)}
+.sbtop{display:flex;justify-content:space-between;align-items:center;font:800 11px var(--mono);letter-spacing:.2em;text-transform:uppercase;margin-bottom:8px}
+.scoreboard .ghost{color:#3a1e00;padding:4px 6px}
+.scs{display:flex;gap:6px;flex-wrap:wrap}
+.sc{flex:1 1 40%;min-width:0;display:flex;align-items:center;gap:5px;background:#141416;border:1px solid #000;border-radius:8px;padding:8px 8px;color:var(--muted);box-shadow:inset 0 2px 6px rgba(0,0,0,.8)}
+.sc .rk{font:700 11px var(--mono);color:#6a6a70}
+.sc .nm{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}
+.sc small{color:var(--accent);font-size:11px}
+.sc b{font:900 22px/1 var(--mono);color:var(--lcd);text-shadow:0 0 8px rgba(157,255,176,.5)}
+.sc.on{color:#1d1004;background:linear-gradient(180deg,#fffbe8,#ffe08a);border-color:#fff;box-shadow:0 0 0 2px #fff,0 0 18px 4px rgba(255,255,255,.75);animation:turnglow 1.4s ease-in-out infinite alternate}
+.sc.on .nm{font-weight:800}
+.sc.on .rk{color:#7a4200}
+.sc.on b{color:#0f6b3a;text-shadow:none}
+@keyframes turnglow{from{box-shadow:0 0 0 2px #fff,0 0 8px 1px rgba(255,255,255,.45)}to{box-shadow:0 0 0 2px #fff,0 0 22px 6px rgba(255,255,255,.9)}}
+@media (prefers-reduced-motion:reduce){.sc.on{animation:none}}
+.mystery{position:relative}
+.mystery .sz{position:absolute;top:6px;right:8px;font-size:11px}
+.mystery.mini{display:flex;align-items:center;gap:12px;padding:10px 40px 10px 12px;text-align:left;flex-wrap:wrap}
+.mystery.mini .vinyl{width:54px;height:54px;flex:none}
+.mystery.mini .vinyl .label{width:22px;height:22px;font-size:11px}
+.mystery.mini .eq{height:20px;gap:3px}.mystery.mini .eq i{width:5px}
+.mystery.mini .btns{flex:1;justify-content:flex-end}
+.mystery.mini .btns button{padding:12px 16px;font-size:18px}
+.mystery.mini .sz{top:50%;transform:translateY(-50%);font-size:18px}
+.mystery.mini .peek{flex-basis:100%;margin:0;min-height:0}
+.mystery.mini .peek:empty{display:none}
+.timeline.big .tcard{padding:16px 14px 16px 20px;margin-right:84px}
+.timeline.big .tcard .yr{font-size:30px;min-width:84px}
+.timeline.big .tcard .meta{font-size:17px}
+.timeline.big .gap{height:24px}
+.timeline.big .gap::before{right:76px}
+.timeline.big .tab{padding:12px 16px;font-size:15px}
+.tk{display:block;font-style:normal;font-size:8px;letter-spacing:2px;color:var(--accent);line-height:1;margin-top:2px}
+.sc.on .tk{color:#7a4200}
+.stealbox{background:#0a0a0b;border:1px solid var(--line);border-radius:10px;padding:12px;margin:-2px 0 12px;box-shadow:inset 0 2px 6px rgba(0,0,0,.8)}
+.sth{font-size:14px;color:var(--muted);margin-bottom:10px}.sth b{color:var(--text)}
+.stbtns{display:flex;gap:8px;flex-wrap:wrap}
+.stbtns button{padding:10px 12px;font-size:14px}
+.stbtns button small{color:var(--muted);font-weight:400;margin-left:4px}
+.stbtns button.on{background:linear-gradient(180deg,#7fc8ff,#3a8eff);color:#04142b;border-color:#0b3d7a}
+.stbtns button.on small{color:#04142b}
+.stbtns button.used:not(.on){box-shadow:inset 0 0 0 2px #3a8eff,0 3px 0 #0a0a0b}
+.tab.steal{background:linear-gradient(180deg,#7fc8ff,#3a8eff);border-color:#0b3d7a;color:#04142b;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 2px 0 #0b3d7a,0 0 14px rgba(58,142,255,.5)}
+.tab:disabled{opacity:1}
+.ghosttab{opacity:.55;background:#2c2c32;color:var(--muted);border-color:#000;box-shadow:none}
+.ghosttab.hit{opacity:1;background:linear-gradient(180deg,#7fc8ff,#3a8eff);color:#04142b}
+.verdict.small{font-size:13px;padding:8px;margin-top:-4px}
+.list div{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-family:var(--mono)}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+"use strict";
+const app = document.getElementById('app');
+const store = {
+  get(k){ try{ return localStorage.getItem('ll_'+k); }catch(e){ return null; } },
+  set(k,v){ try{ v==null ? localStorage.removeItem('ll_'+k) : localStorage.setItem('ll_'+k, v); }catch(e){} }
+};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const shuffle = a => { a = a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+const hue = y => ((y-1950)*6 % 360 + 360) % 360;
+const cardBg = y => `linear-gradient(135deg,hsl(${hue(y)} 85% 74%),hsl(${(hue(y)+40)%360} 80% 64%))`;
+const inIframe = (()=>{ try{ return window.self !== window.top; }catch(e){ return true; } })();
+const REDIRECT = location.origin + location.pathname;
+/* Sidans egen Spotify-app. Besökare loggar in med sitt eget Spotify-konto via denna app (PKCE, ingen hemlighet behövs). */
+const BUILTIN_CLIENT_ID = '';
+
+const DEMO = [
+ ["Elvis Presley","Jailhouse Rock",1957],["Chuck Berry","Johnny B. Goode",1958],["Ray Charles","Hit the Road Jack",1961],
+ ["The Rolling Stones","(I Can't Get No) Satisfaction",1965],["The Beatles","Hey Jude",1968],["Simon & Garfunkel","Mrs. Robinson",1968],
+ ["Marvin Gaye","I Heard It Through the Grapevine",1968],["Queen","Bohemian Rhapsody",1975],["ABBA","Dancing Queen",1976],
+ ["Bee Gees","Stayin' Alive",1977],["David Bowie","Heroes",1977],["Gloria Gaynor","I Will Survive",1978],
+ ["Bob Marley & The Wailers","Could You Be Loved",1980],["Michael Jackson","Billie Jean",1982],["Survivor","Eye of the Tiger",1982],
+ ["Toto","Africa",1982],["a-ha","Take On Me",1985],["Kate Bush","Running Up That Hill",1985],["Europe","The Final Countdown",1986],
+ ["Madonna","Like a Prayer",1989],["Nirvana","Smells Like Teen Spirit",1991],["Whitney Houston","I Will Always Love You",1992],
+ ["Oasis","Wonderwall",1995],["Spice Girls","Wannabe",1996],["Britney Spears","...Baby One More Time",1998],
+ ["Eminem","Lose Yourself",2002],["OutKast","Hey Ya!",2003],["Beyoncé","Crazy in Love",2003],["Amy Winehouse","Rehab",2006],
+ ["Rihanna","Umbrella",2007],["Lady Gaga","Poker Face",2008],["Coldplay","Viva la Vida",2008],["Robyn","Dancing On My Own",2010],
+ ["Adele","Rolling in the Deep",2010],["Avicii","Levels",2011],["Loreen","Euphoria",2012],["Swedish House Mafia","Don't You Worry Child",2012],
+ ["Daft Punk","Get Lucky",2013],["Mark Ronson ft. Bruno Mars","Uptown Funk",2014],["Ed Sheeran","Shape of You",2017],
+ ["Billie Eilish","bad guy",2019],["The Weeknd","Blinding Lights",2019],["Dua Lipa","Levitating",2020],["Harry Styles","As It Was",2022]
+].map(([artist,title,year])=>({artist,title,year}));
+
+let savedHcp = null; try{ savedHcp = JSON.parse(store.get('hcp')||'null'); }catch(e){}
+let savedPlayers = null; try{ savedPlayers = JSON.parse(store.get('players')||'null'); }catch(e){}
+const S = {
+  view:'setup', step:'home', compact: store.get('compact')==='1',
+  mode: store.get('mode') || 'demo',
+  style: store.get('style') || 'digital',
+  names: Array.isArray(savedPlayers) && savedPlayers.length ? savedPlayers : ['Spelare 1','Spelare 2'],
+  target: +(store.get('target')||10),
+  stealsN: store.get('steals')!=null ? +store.get('steals') : 3,
+  hcp: Array.isArray(savedHcp) ? savedHcp : [],
+  sp: { clientId: store.get('cid')||BUILTIN_CLIENT_ID, at: store.get('at'), rt: store.get('rt'), exp: +(store.get('exp')||0),
+        playlists:null, plId: store.get('pl')||'', url:'', tracks:null, plName:'', devices:null, device: store.get('dev')||'', msg:'', busy:false },
+  g:null
+};
+function persist(){ store.set('players', JSON.stringify(S.names)); store.set('target', String(S.target)); store.set('steals', String(S.stealsN)); store.set('mode', S.mode); store.set('style', S.style); store.set('hcp', JSON.stringify(S.hcp)); }
+
+/* ---------- Spotify auth (PKCE) ---------- */
+const SCOPES = 'playlist-read-private playlist-read-collaborative user-read-playback-state user-modify-playback-state';
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+function randStr(n){ const a=new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a,x=>('0'+(x%36).toString(36)).slice(-1)).join(''); }
+async function login(){
+  if(!S.sp.clientId){ S.sp.msg='Fyll i ditt Client ID först.'; return render(); }
+  store.set('cid', S.sp.clientId===BUILTIN_CLIENT_ID?null:S.sp.clientId); persist();
+  const verifier = randStr(64);
+  store.set('verifier', verifier);
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  const p = new URLSearchParams({client_id:S.sp.clientId,response_type:'code',redirect_uri:REDIRECT,scope:SCOPES,code_challenge_method:'S256',code_challenge:challenge});
+  location.href = 'https://accounts.spotify.com/authorize?' + p;
+}
+function saveTokens(j){
+  S.sp.at=j.access_token; if(j.refresh_token) S.sp.rt=j.refresh_token; S.sp.exp=Date.now()+(j.expires_in-60)*1000;
+  store.set('at',S.sp.at); store.set('rt',S.sp.rt); store.set('exp',String(S.sp.exp));
+}
+function tfetch(url,opt={},ms=15000){
+  const c=new AbortController(), t=setTimeout(()=>c.abort(),ms);
+  return fetch(url,{...opt,signal:c.signal}).finally(()=>clearTimeout(t));
+}
+async function tokenRequest(body){
+  const r = await tfetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(body)});
+  if(!r.ok) throw new Error('Token-fel ('+r.status+')');
+  saveTokens(await r.json());
+}
+let refreshing=null;
+function refresh(){
+  if(!S.sp.rt) return Promise.resolve(false);
+  if(!refreshing) refreshing = (async()=>{
+    try{ await tokenRequest({grant_type:'refresh_token',refresh_token:S.sp.rt,client_id:S.sp.clientId}); return true; }
+    catch(e){ logout(); S.sp.msg='Inloggningen har gått ut. Logga in igen.'; render(); return false; }
+    finally{ setTimeout(()=>{ refreshing=null; },0); }
+  })();
+  return refreshing;
+}
+function logout(){
+  ['at','rt','exp','pl'].forEach(k=>store.set(k,null));
+  Object.assign(S.sp,{at:null,rt:null,exp:0,playlists:null,tracks:null,devices:null});
+}
+async function api(path,opt={},retry=true){
+  if(S.sp.exp && Date.now()>S.sp.exp) await refresh();
+  const url = path.startsWith('http') ? path : 'https://api.spotify.com/v1'+path;
+  if(!S.sp.at) throw new Error('Inte inloggad');
+  if(S.sp.blockUntil && Date.now()<S.sp.blockUntil) throw new Error(waitMsg());
+  let r = await tfetch(url,{...opt,headers:{Authorization:'Bearer '+S.sp.at,'Content-Type':'application/json'}});
+  if(r.status===401 && retry && await refresh()) return api(path,opt,false);
+  if(r.status===429){
+    const ra = parseInt(r.headers.get('Retry-After')||'',10), secs = isNaN(ra) ? 30 : ra;
+    if(retry && secs<=35){
+      const prev=S.sp.msg; S.sp.msg='Spotify bad oss vänta en stund. Försöker igen automatiskt om '+secs+' sekunder…'; render();
+      await sleep(secs*1000+500); S.sp.msg=prev; render();
+      return api(path,opt,false);
+    }
+    S.sp.blockUntil = Date.now()+secs*1000;
+    throw new Error(waitMsg());
+  }
+  return r;
+}
+function waitMsg(){
+  const s=Math.max(1,Math.ceil((S.sp.blockUntil-Date.now())/1000));
+  return 'Spotify begränsar antalet anrop just nu (för många förfrågningar). Vänta '+(s<90?s+' sekunder':Math.ceil(s/60)+' minuter')+' och tryck Försök igen.';
+}
+const cacheGet=(k,maxAge)=>{ try{ const o=JSON.parse(store.get(k)||'null'); return o && Date.now()-o.t<maxAge ? o.v : null; }catch(e){ return null; } };
+const cacheSet=(k,v)=>{ try{ store.set(k, JSON.stringify({t:Date.now(),v})); }catch(e){} };
+async function errText(r){ try{ const j=await r.json(); return (j.error&&(j.error.message||j.error))||r.status; }catch(e){ return r.status; } }
+
+function netErr(e){ return e && e.name==='AbortError' ? 'Spotify svarar inte (tidsgräns).' : (e && e.message) || 'okänt fel'; }
+let plBusy=false, devBusy=false;
+async function loadPlaylists(force){
+  if(plBusy) return;
+  const c = !force && cacheGet('plcache', 30*60e3); if(c){ S.sp.playlists=c; return render(); }
+  plBusy=true;
+  try{
+    const r = await api('/me/playlists?limit=50');
+    if(!r.ok){ S.sp.playlists=[]; S.sp.msg='Kunde inte hämta spellistor: '+await errText(r); return render(); }
+    const j = await r.json();
+    S.sp.playlists = (j.items||[]).filter(Boolean).map(p=>({id:p.id,name:p.name,n:(p.items||p.tracks||{}).total}));
+    cacheSet('plcache', S.sp.playlists);
+  }catch(e){ if(S.sp.at){ S.sp.playlists=[]; S.sp.msg='Kunde inte hämta spellistor: '+netErr(e); } }
+  finally{ plBusy=false; }
+  render();
+}
+async function loadDevices(){
+  if(devBusy) return; devBusy=true;
+  try{
+    const r = await api('/me/player/devices');
+    if(!r.ok){ S.sp.devices=[]; S.sp.msg='Kunde inte hämta enheter: '+await errText(r); return render(); }
+    const j = await r.json();
+    S.sp.devices = j.devices||[];
+    if(!S.sp.devices.find(d=>d.id===S.sp.device)){ const a=S.sp.devices.find(d=>d.is_active)||S.sp.devices[0]; S.sp.device=a?a.id:''; }
+  }catch(e){ if(S.sp.at){ S.sp.devices=[]; if(!S.sp.msg) S.sp.msg='Kunde inte hämta enheter: '+netErr(e); } }
+  finally{ devBusy=false; }
+  render();
+}
+async function spReload(){ S.sp.msg=''; S.sp.playlists=null; S.sp.devices=null; render(); if(S.sp.exp && Date.now()>S.sp.exp) await refresh(); if(!S.sp.at) return render(); loadPlaylists(true); loadDevices(); }
+function parsePlaylistId(s){
+  s=(s||'').trim(); const m=s.match(/playlist[\/:]([A-Za-z0-9]{22})/);
+  return m ? m[1] : (/^[A-Za-z0-9]{22}$/.test(s) ? s : null);
+}
+async function loadTracks(id, name){
+  S.sp.busy=true; S.sp.msg=''; S.sp.tracks=null; render();
+  const tc = cacheGet('tr_'+id, 12*3600e3);
+  if(tc && tc.length>=5){ S.sp.tracks=tc; S.sp.plId=id; S.sp.plName=name||'spellistan'; store.set('pl',id); tc.slice(0,20).forEach(t=>queueYear(t)); S.sp.busy=false; return render(); }
+  try{
+    let r = await api(`/playlists/${id}/items?limit=50&additional_types=track`);
+    if(r.status===404){ const r2 = await api(`/playlists/${id}/tracks?limit=50`); if(r2.ok) r=r2; }
+    if(!r.ok){
+      const t = await errText(r);
+      throw new Error(r.status===403 ? 'Spotify nekade åtkomst till spellistan. Prova en spellista du själv äger eller kopiera den till ditt konto. ('+t+')' : 'Kunde inte läsa spellistan: '+t);
+    }
+    let data = await r.json(); const out=[], seen=new Set();
+    for(;;){
+      for(const x of data.items||[]){
+        const t = x && (x.item||x.track);
+        if(!t || t.type!=='track' || t.is_local || !t.album || !t.album.release_date || seen.has(t.id)) continue;
+        seen.add(t.id);
+        const imgs=t.album.images||[];
+        const y0=parseInt(t.album.release_date.slice(0,4),10);
+        out.push({artist:t.artists.map(a=>a.name).join(', '),firstArtist:t.artists[0].name,title:t.name,year:y0,spYear:y0,uri:t.uri,img:(imgs[1]||imgs[0]||{}).url});
+      }
+      if(!data.next || out.length>=300) break;
+      await sleep(400);
+      try{ r = await api(data.next); }catch(e){ if(out.length>=10) break; throw e; }
+      if(!r.ok) break; data = await r.json();
+    }
+    if(out.length>=5) cacheSet('tr_'+id, out.map(({_q,done,src,...t})=>t));
+    S.sp.tracks=out; S.sp.plId=id; S.sp.plName=name||'spellistan'; store.set('pl',id);
+    if(out.length<5) S.sp.msg='Spellistan har för få spelbara låtar.';
+    else out.slice(0,20).forEach(t=>queueYear(t));
+  }catch(e){ S.sp.msg=e.message; }
+  S.sp.busy=false; render();
+}
+async function playUri(uri){
+  const q = S.sp.device ? '?device_id='+encodeURIComponent(S.sp.device) : '';
+  let r;
+  try{ r = await api('/me/player/play'+q,{method:'PUT',body:JSON.stringify({uris:[uri]})}); }
+  catch(e){ if(S.g){ S.g.msg='Kunde inte spela: '+netErr(e); render(); } return; }
+  if(r.ok||r.status===204) { if(S.g.msg){ S.g.msg=''; render(); } return; }
+  S.g.msg = r.status===404 ? 'Ingen aktiv enhet. Öppna Spotify på högtalaren/telefonen och välj enhet igen.' :
+            r.status===403 ? 'Uppspelning nekades (kräver Spotify Premium).' : 'Kunde inte spela: '+await errText(r);
+  render();
+}
+async function pause(){ const q=S.sp.device?'?device_id='+encodeURIComponent(S.sp.device):''; try{ await api('/me/player/pause'+q,{method:'PUT'}); }catch(e){} }
+
+/* ---------- Årtal från MusicBrainz ---------- */
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+const YC = (()=>{ try{ return JSON.parse(store.get('yc')||'{}'); }catch(e){ return {}; } })();
+const saveYC = () => store.set('yc', JSON.stringify(YC));
+const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim();
+function cleanTitle(t){
+  return t.replace(/\s+-\s+.*$/,'')
+          .replace(/\s*[\(\[][^\)\]]*(remaster|version|edit|mono|stereo|feat|with |from |live|mix|bonus)[^\)\]]*[\)\]]/ig,'')
+          .trim() || t;
+}
+async function mbYear(t){
+  const key = t.uri || (t.artist+'|'+t.title);
+  if(key in YC) return {y:YC[key], cached:true};
+  const artist = t.firstArtist || t.artist, title = cleanTitle(t.title);
+  const q = `recording:"${title.replace(/["\\]/g,'')}" AND artist:"${artist.replace(/["\\]/g,'')}"`;
+  const r = await fetch('https://musicbrainz.org/ws/2/recording?fmt=json&limit=50&query='+encodeURIComponent(q));
+  if(r.status===503 || r.status===429) throw new Error('rate');
+  if(!r.ok) return {y:null};
+  const j = await r.json(), nt = norm(title), na = norm(artist);
+  let best = null;
+  for(const rec of j.recordings||[]){
+    if((rec.score ?? 0) < 80 || norm(rec.title) !== nt) continue;
+    const ac = norm((rec['artist-credit']||[]).map(a=>a.name).join(' '));
+    if(!ac.includes(na)) continue;
+    if(/live|demo|karaoke|instrumental|rehearsal/i.test(rec.disambiguation||'')) continue;
+    const y = parseInt((rec['first-release-date']||'').slice(0,4),10);
+    if(y>1900 && (!best || y<best)) best = y;
+  }
+  YC[key] = best; saveYC();
+  return {y:best};
+}
+const Q = {list:[], running:false};
+function queueYear(t, front){
+  if(t.done) return;
+  if(t._q){ if(front){ const i=Q.list.indexOf(t); if(i>0){ Q.list.splice(i,1); Q.list.unshift(t); } } return; }
+  t._q = true; front ? Q.list.unshift(t) : Q.list.push(t); runQ();
+}
+async function runQ(){
+  if(Q.running) return; Q.running = true;
+  while(Q.list.length){
+    const t = Q.list[0]; let res = {y:null}, waited = false;
+    try{ res = await mbYear(t); }
+    catch(e){ if(e.message==='rate' && (t._tries=(t._tries||0)+1) < 3){ await sleep(3000); continue; } }
+    Q.list.shift(); t._q = false; t.done = true;
+    if(res.y && res.y < t.spYear){ t.year = res.y; t.src = 'mb'; }
+    else t.src = res.y ? 'mb-same' : 'spotify';
+    const g = S.g;
+    if(S.view==='game' && g && (g.physical ? (t===g.cur && g.phase==='reveal') : (g.phase!=='reveal' && g.players[g.turn].cards.includes(t)))) render();
+    if(!res.cached){ waited = true; await sleep(1100); }
+  }
+  Q.running = false;
+}
+
+/* ---------- Game ---------- */
+function deckSource(){ return S.mode==='spotify' ? (S.sp.tracks||[]) : DEMO; }
+function canStart(){
+  const n = S.style==='fysiskt' ? 0 : S.names.filter(x=>x.trim()).length;
+  return (n>=1 || S.style==='fysiskt') && deckSource().length >= n+5 && (S.mode==='demo' || !!S.sp.device);
+}
+function startGame(){
+  persist();
+  const deck = shuffle(deckSource());
+  if(S.style==='fysiskt'){
+    S.g = {physical:true, players:[], deck, total:deck.length, cur:null, phase:'listen', fixYear:null, msg:''};
+    if(S.mode==='spotify') deck.slice().reverse().forEach(t=>queueYear(t));
+    S.view='game'; return nextSong();
+  }
+  const players = S.names.map((name,i)=>({name:name.trim(),picks:S.hcp[i]===2?2:1, steals:S.stealsN, streak:0})).filter(p=>p.name).map(p=>({...p,cards:[deck.pop()]}));
+  S.g = {players, deck, turn:0, cur:null, slots:[], phase:'listen', fixYear:null, msg:''};
+  if(S.mode==='spotify'){ players.forEach(p=>queueYear(p.cards[0])); deck.slice().reverse().forEach(t=>queueYear(t)); }
+  S.view='game'; nextSong();
+}
+function nextSong(){
+  const g=S.g;
+  if(!g.deck.length){ S.view='win'; return render(); }
+  g.cur=g.deck.pop(); g.slots=[]; g.steals=[]; g.stealer=null; g.phase='listen'; g.fixYear=null; g.msg=''; g.checking=false;
+  if(S.mode==='spotify') queueYear(g.cur,true);
+  render(); window.scrollTo(0,0);
+  if(S.mode==='spotify') playUri(g.cur.uri);
+}
+function sorted(cards){ return cards.slice().sort((a,b)=>a.year-b.year); }
+function year(){ return S.g.fixYear ?? S.g.cur.year; }
+function slotOk(i){
+  const tl=sorted(S.g.players[S.g.turn].cards), y=year();
+  return (i===0 || tl[i-1].year<=y) && (i===tl.length || y<=tl[i].year);
+}
+function isCorrect(){ return S.g.slots.some(slotOk); }
+function revSlot(){ const g=S.g; return g.slots.find(slotOk) ?? g.slots[0]; }
+function stealWinner(){ const g=S.g; if(isCorrect()) return null; const s=(g.steals||[]).find(x=>slotOk(x.slot)); return s ? g.players[s.pi] : null; }
+function canSteal(){ const g=S.g; return g.players.some((x,i)=>i!==g.turn && x.steals>0); }
+function advance(){
+  const g=S.g, p=g.players[g.turn], sw=stealWinner();
+  if(isCorrect()){
+    p.cards.push({...g.cur, year:year()});
+    p.streak=(p.streak||0)+1;
+    if(p.streak>=3){ p.streak=0; if(S.stealsN && p.steals<S.stealsN) p.steals++; }
+  } else p.streak=0;
+  if(!isCorrect() && sw) sw.cards.push({...g.cur, year:year()});
+  const w=[p,sw].find(x=>x && x.cards.length>=S.target);
+  if(w){ g.winner=w.name; S.view='win'; if(S.mode==='spotify') pause(); return render(); }
+  g.turn=(g.turn+1)%g.players.length; nextSong();
+}
+
+/* ---------- Render ---------- */
+function render(){
+  app.innerHTML = S.view==='setup' ? vSetup() : S.view==='game' ? vGame() : vWin();
+}
+function vHeader(){
+  return `
+  <header class="studio">
+    <div class="onair"><span class="led"></span>ON AIR</div>
+    <h1>Track Wars<span>Battle of the Years</span></h1>
+    <div class="vu" aria-hidden="true">${'<i></i>'.repeat(14)}</div>
+  </header>`;
+}
+function vSetup(){
+  if(S.step==='home') return `${vHeader()}
+  <p class="sub">Lyssna, gissa var låten hör hemma i tiden och bygg din tidslinje. Hur vill ni spela?</p>
+  <div class="choices">
+    <button class="choice" data-a="style" data-m="digital"><span class="ct">Digitalt</span><span class="cd">Appen håller koll på spelare, tidslinjer och poäng.</span></button>
+    <button class="choice" data-a="style" data-m="fysiskt"><span class="ct">Fysiskt</span><span class="cd">Ni har korten vid bordet. Appen spelar låten och visar svaret.</span></button>
+  </div>`;
+  const dig = S.style!=='fysiskt';
+  return `${vHeader()}
+  <div class="row" style="justify-content:space-between;margin-bottom:12px"><button class="ghost" data-a="back">‹ Byt spelsätt</button><span class="modetag">${dig?'Digitalt':'Fysiskt'}</span></div>
+  ${dig ? `<section class="panel"><h2>Spelare</h2>
+    <p class="note" style="margin:0 0 10px">Placeringar: hur många platser spelaren får välja per låt. Ge yngre spelare 2.</p>
+    ${S.names.map((n,i)=>{ const h=S.hcp[i]===2?2:1; return `<div class="prow"><input data-p="${i}" value="${esc(n)}" maxlength="20" aria-label="Namn">
+      <div class="seg mini" role="group" aria-label="Placeringar">${[1,2].map(v=>`<button class="${h===v?'on':''}" data-a="hcp" data-i="${i}" data-v="${v}">${v}</button>`).join('')}</div>
+      ${S.names.length>1?`<button class="ghost" data-a="rm" data-i="${i}" aria-label="Ta bort">✕</button>`:''}</div>`; }).join('')}
+    ${S.names.length<8?`<button data-a="add">+ Lägg till spelare</button>`:''}
+    <label for="target">Vinner med antal kort</label>
+    <select id="target">${[5,8,10,12,15].map(n=>`<option ${n===S.target?'selected':''}>${n}</option>`).join('')}</select>
+    <label for="stealsn">Snoförsök per spelare</label>
+    <select id="stealsn">${[0,1,2,3,5].map(n=>`<option value="${n}" ${n===S.stealsN?'selected':''}>${n===0?'Av':n}</option>`).join('')}</select>
+    <p class="note">Tre rätt i rad ger ett extra snoförsök (aldrig fler än max). När en spelare har låst sin placering kan de andra försöka ”sno” låten genom att välja en annan plats. Rätt sno ger kortet till den som snodde.</p>
+  </section>` : ''}
+  <section class="panel"><h2>Låtar</h2>
+    <div class="seg"><button class="${S.mode==='demo'?'on':''}" data-a="mode" data-m="demo">Demo</button><button class="${S.mode==='spotify'?'on':''}" data-a="mode" data-m="spotify">Spotify</button></div>
+    ${S.mode==='demo' ? `<p class="note">${DEMO.length} kända låtar utan ljud. En DJ som inte gissar håller in ”Kika” och spelar upp låten på egen hand.</p>` : vSpotify()}
+  </section>
+  <div class="bar"><div class="inner"><button class="primary" data-a="start" ${canStart()?'':'disabled'}>Starta spelet</button></div></div>`;
+}
+function vSpotify(){
+  const sp=S.sp;
+  if(!sp.at) return `
+    ${inIframe?`<div class="warn">Spotify-inloggning fungerar inte inuti förhandsvisningen. Öppna sidan från en egen adress, t.ex. GitHub Pages eller http://127.0.0.1.</div>`:''}
+    ${BUILTIN_CLIENT_ID ? `
+    <p class="note">Logga in med ditt Spotify-konto (Premium krävs för uppspelning). Sedan kan du välja en av dina spellistor eller klistra in en spellistlänk.</p>
+    <details style="margin-top:8px"><summary class="note">Avancerat: använd egen Spotify-app</summary>
+      <p class="note">Redirect URI: <code>${esc(REDIRECT)}</code></p>
+      <label for="cid">Client ID (lämna tomt för sidans egen)</label>
+      <input id="cid" value="${esc(sp.clientId===BUILTIN_CLIENT_ID?'':sp.clientId)}" autocomplete="off" spellcheck="false">
+    </details>` : `
+    <ol>
+      <li>Logga in på <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener" style="color:var(--accent)">developer.spotify.com/dashboard</a> och tryck Create app.</li>
+      <li>Fyll i valfritt namn och beskrivning, kryssa i Web API och lägg till denna Redirect URI: <code>${esc(REDIRECT)}</code></li>
+      <li>Spara, öppna appens Settings och kopiera Client ID.</li>
+      <li>Klistra in det nedan och tryck Logga in. Kontot behöver Spotify Premium. Ska fler logga in med samma app lägger du till dem under User Management.</li>
+    </ol>
+    <label for="cid">Client ID</label>
+    <input id="cid" value="${esc(sp.clientId)}" autocomplete="off" spellcheck="false">`}
+    <div style="margin-top:12px"><button class="primary" data-a="login">Logga in med Spotify</button></div>
+    ${sp.msg?`<div class="err">${esc(sp.msg)}</div>`:''}`;
+  return `
+    <div class="row" style="justify-content:space-between"><span>Ansluten till Spotify ✓</span><button class="ghost" data-a="logout">Logga ut</button></div>
+    <label for="pl">Dina spellistor</label>
+    <select id="pl"><option value="">${sp.playlists?'Välj spellista…':'Laddar…'}</option>
+      ${(sp.playlists||[]).map(p=>`<option value="${p.id}" ${p.id===sp.plId?'selected':''}>${esc(p.name)}${p.n!=null?' ('+p.n+')':''}</option>`).join('')}</select>
+    <label for="plurl">…eller klistra in en spellistlänk</label>
+    <div class="row"><input id="plurl" value="${esc(sp.url)}" placeholder="https://open.spotify.com/playlist/…"><button data-a="loadurl">Hämta</button></div>
+    <p class="note">${sp.busy?'Hämtar låtar…':sp.tracks?`<b style="color:var(--text)">${sp.tracks.length}</b> spelbara låtar från ${esc(sp.plName)}.`:''}</p>
+    <label for="dev">Spela upp på</label>
+    <div class="row"><select id="dev"><option value="">${sp.devices&&!sp.devices.length?'Ingen enhet hittad':'Välj enhet…'}</option>
+      ${(sp.devices||[]).map(d=>`<option value="${d.id}" ${d.id===sp.device?'selected':''}>${esc(d.name)} · ${esc(d.type)}</option>`).join('')}</select>
+      <button data-a="devices" aria-label="Uppdatera">↻</button></div>
+    <p class="note">Öppna Spotify på högtalaren eller telefonen först. Tips: lägg telefonen med Spotify upp och ned, appen visar låttiteln.</p>
+    ${sp.msg?`<div class="err">${esc(sp.msg)}</div><div class="row" style="margin-top:10px"><button data-a="spreload">↻ Försök igen</button><button class="ghost" data-a="logout">Logga in på nytt</button></div>`:''}`;
+}
+function yearNote(c){
+  const g=S.g;
+  return g.fixYear!=null?'Årtal rättat för hand':c.src==='mb'?`Första utgivning enligt MusicBrainz · Spotify angav ${c.spYear}`:c.src==='mb-same'?'Årtalet bekräftat av MusicBrainz':S.mode==='spotify'?(c.done?'Årtal från Spotify (hittades inte i MusicBrainz)':'Kollar årtal…'):'';
+}
+function vPhys(){
+  const g=S.g, c=g.cur, rev=g.phase==='reveal', nr=g.total-g.deck.length;
+  const ctrl = S.mode==='spotify' ? `<button data-a="play">▶ Spela</button><button data-a="pause">⏸ Paus</button>`
+                                  : `<button id="peek">Håll in för att kika (DJ)</button>`;
+  let top;
+  if(!rev){
+    top = `<div class="mystery"><div class="deck"><div class="vinyl"><div class="label">?</div></div><div class="eq" aria-hidden="true">${'<i></i>'.repeat(9)}</div></div><div class="btns">${ctrl}</div>
+      <div class="peek" id="peektxt">${S.mode==='demo'?'':'Låten spelas…'}</div></div>`;
+  } else {
+    const y=year();
+    top = `<div class="reveal" style="background:${cardBg(y)}">${c.img?`<img src="${esc(c.img)}" alt="">`:''}
+      <div><div class="yr">${y}</div><div class="t">${esc(c.title)}</div><div>${esc(c.artist)}</div></div></div>
+      <p class="note" style="text-align:center;margin:-4px 0 8px">${esc(yearNote(c))}</p>
+      ${S.mode==='spotify'?`<div class="btns" style="display:flex;gap:8px;justify-content:center;margin-bottom:8px">${ctrl}</div>`:''}
+`;
+  }
+  return `
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><div class="turn">Låt<b>${nr} av ${g.total}</b></div><button class="ghost" data-a="quit">Avsluta</button></div>
+    ${top}
+    ${g.msg?`<div class="err">${esc(g.msg)}</div>`:''}
+    ${rev?'':`<p class="note">Placera kortet på bordet och tryck sedan ”Visa” för att se om ni har rätt.</p>`}
+    <div class="bar"><div class="inner">${rev
+      ? `<button class="primary" data-a="pnext">${g.deck.length?'Nästa låt →':'Avsluta leken'}</button>`
+      : `<button class="primary" data-a="show" ${g.checking?'disabled':''}>${g.checking?'Kollar årtal…':'Visa'}</button>`}</div></div>`;
+}
+function vGame(){
+  if(S.g.physical) return vPhys();
+  const g=S.g, p=g.players[g.turn], tl=sorted(p.cards), rev=g.phase==='reveal';
+  const board = g.players.map((x,i)=>({x,i})).sort((a,b)=>b.x.cards.length-a.x.cards.length)
+    .map(({x,i},r)=>`<div class="sc ${i===g.turn?'on':''}"><span class="rk">${r+1}</span><span class="nm">${esc(x.name)}${x.picks===2?' <small>×2</small>':''}${S.stealsN?`<i class="tk" title="Snoförsök kvar">${'●'.repeat(x.steals)}${'○'.repeat(Math.max(0,S.stealsN-x.steals))}</i>`:''}</span><b>${x.cards.length}</b></div>`).join('');
+  let top;
+  if(!rev){
+    const ctrl = S.mode==='spotify' ? `<button data-a="play">▶${S.compact?'':' Spela igen'}</button><button data-a="pause">⏸${S.compact?'':' Paus'}</button>`
+                                    : `<button id="peek">${S.compact?'Kika':'Håll in för att kika (DJ)'}</button>`;
+    top = S.compact
+      ? `<div class="mystery mini"><div class="vinyl"><div class="label">?</div></div><div class="eq" aria-hidden="true">${'<i></i>'.repeat(5)}</div>
+          <div class="btns">${ctrl}</div><button class="ghost sz" data-a="compact" aria-label="Visa stor skiva">▾</button>
+          <div class="peek" id="peektxt">${S.mode==='demo'?'':''}</div></div>`
+      : `<div class="mystery"><button class="ghost sz" data-a="compact" aria-label="Minimera">▴ Minimera</button><div class="deck"><div class="vinyl"><div class="label">?</div></div><div class="eq" aria-hidden="true">${'<i></i>'.repeat(9)}</div></div><div class="btns">
+      ${ctrl}
+      </div><div class="peek" id="peektxt">${S.mode==='demo'?'':'Låten spelas…'}</div></div>`;
+  } else {
+    const ok=isCorrect(), c=g.cur, y=year();
+    top = `<div class="reveal" style="background:${cardBg(y)}">${c.img?`<img src="${esc(c.img)}" alt="">`:''}
+      <div><div class="yr">${y}</div><div class="t">${esc(c.title)}</div><div>${esc(c.artist)}</div></div></div>
+      <p class="note" style="text-align:center;margin:-4px 0 8px">${esc(yearNote(c))}</p>
+      <div class="verdict ${ok?'ok':'bad'}">${ok?`Rätt! Kortet är ${esc(p.name)}s.`:'Fel plats.'}</div>
+      ${ok && (p.streak||0)+1>=3 && S.stealsN ? `<div class="verdict ok small">🔥 3 rätt i rad! ${p.steals<S.stealsN?'+1 sno':'(redan max antal sno)'}</div>`
+        : ok && (p.streak||0)+1===2 && S.stealsN ? `<p class="note" style="text-align:center;margin:-4px 0 10px">2 rätt i rad. En till ger ett extra sno.</p>` : ''}
+      ${(g.steals||[]).map(x=>{ const sw=stealWinner(), win=!ok && sw===g.players[x.pi], right=slotOk(x.slot);
+        return `<div class="verdict ${win?'ok':right&&!ok?'ok':'bad'} small">${esc(g.players[x.pi].name)} ${win?'snodde kortet! +1':right&&!ok?`hade också rätt, men ${esc(sw.name)} var först`:right?'hade också rätt':'missade sitt sno'}</div>`; }).join('')}
+      ${!ok && !stealWinner() ? '<p class="note" style="text-align:center;margin:-4px 0 10px">Kortet försvinner.</p>' : ''}
+      <div class="fix">Fel årtal från Spotify? <input id="fixyr" type="number" inputmode="numeric" value="${y}"></div>`;
+  }
+  const st=g.phase==='steal'; let rows=''; const rs = rev ? revSlot() : -1;
+  for(let i=0;i<=tl.length;i++){
+    if(rev && i===rs) rows += tcard({...g.cur,year:year()}, 'new'+(isCorrect()?'':' bad'));
+    else if(st){
+      const own=g.slots.includes(i), names=g.steals.filter(x=>x.slot===i).map(x=>esc(g.players[x.pi].name)).join(', ');
+      rows += `<div class="gap">${own ? `<button class="tab sel" disabled>🔒 ${esc(p.name)}</button>`
+        : names ? `<button class="tab steal" data-a="slot" data-i="${i}">✋ ${names}${g.stealer!=null?' +':''}</button>`
+        : g.stealer!=null ? `<button class="tab" data-a="slot" data-i="${i}">Sno här</button>` : ''}</div>`;
+    }
+    else if(!rev){ const on=g.slots.includes(i); rows += `<div class="gap"><button class="tab ${on?'sel':''}" data-a="slot" data-i="${i}">${on?'✓ Vald':'Placera här'}</button></div>`; }
+    else { const names=(g.steals||[]).filter(x=>x.slot===i).map(x=>esc(g.players[x.pi].name)).join(', '); rows += `<div class="gap">${names?`<span class="tab ghosttab ${slotOk(i)?'hit':''}">✋ ${names}</span>`:''}</div>`; }
+    if(i<tl.length) rows += tcard(tl[i]);
+  }
+  return `
+    <div class="scoreboard"><div class="sbtop"><span>Topplista · mål ${S.target}</span><button class="ghost" data-a="quit">Avsluta</button></div>
+      <div class="scs">${board}</div></div>
+    ${top}
+    ${g.msg?`<div class="err">${esc(g.msg)}</div>`:''}
+    <h2 style="margin-top:18px">${esc(p.name)}s tidslinje · mål ${S.target}</h2>
+    ${st ? `<div class="stealbox"><div class="sth">${g.stealer!=null?`<b>${esc(g.players[g.stealer].name)}</b> väljer en plats. Flera kan sno samma plats.`:g.steals.length?'Fler som vill sno? Tryck på ditt namn. Tryck igen för att ångra.':'Vill någon sno? Alla andra kan vara med, tryck på ditt namn.'}</div>
+      <div class="stbtns">${g.players.map((x,i)=>{ if(i===g.turn) return ''; const used=g.steals.some(y=>y.pi===i); const left=x.steals-(used?1:0);
+        return `<button class="${g.stealer===i?'on':''} ${used?'used':''}" data-a="stealer" data-i="${i}" ${x.steals<=0?'disabled':''}>✋ ${esc(x.name)} <small>${left} kvar</small></button>`; }).join('')}</div></div>` : ''}
+    ${!rev && !st && p.picks===2 ? `<p class="note" style="margin:-4px 0 10px">${esc(p.name)} får välja 2 platser (${g.slots.length}/2 valda).</p>` : ''}
+    <div class="timeline ${S.compact&&!rev?'big':''}">${rows}</div>
+    <p class="note">${g.deck.length} låtar kvar i leken.</p>
+    <div class="bar"><div class="inner">${rev
+      ? `<button class="primary" data-a="next">Nästa spelare →</button>`
+      : st ? `<button class="primary" data-a="reveal" ${g.checking?'disabled':''}>${g.checking?'Kollar årtal…':'Visa svar'}</button>`
+      : `<button class="primary" data-a="lock" ${!g.slots.length||g.checking?'disabled':''}>${g.checking?'Kollar årtal…':g.slots.length>1?'Lås placeringar':'Lås placering'}</button>`}</div></div>`;
+}
+function tcard(c,cls=''){
+  return `<div class="tcard ${cls}" style="background:${cardBg(c.year)}"><div class="yr">${c.year}</div><div class="meta"><div><b>${esc(c.title)}</b></div><div>${esc(c.artist)}</div></div></div>`;
+}
+function vWin(){
+  if(S.g.physical) return `<div class="win"><div class="turn">Leken är slut</div><div class="big">🎶 ${S.g.total} låtar spelade</div></div>
+    <div class="row"><button class="primary" style="flex:1" data-a="again">Spela igen</button><button style="flex:1" data-a="home">Till start</button></div>`;
+  const ps=S.g.players.slice().sort((a,b)=>b.cards.length-a.cards.length);
+  const w=S.g.winner||ps[0].name;
+  return `<div class="win"><div class="turn">${S.g.winner?'Vinnare':'Leken är slut – flest kort'}</div><div class="big">🏆 ${esc(w)}</div></div>
+    <section class="panel list">${ps.map(p=>`<div><span>${esc(p.name)}</span><b>${p.cards.length} kort</b></div>`).join('')}</section>
+    <div class="row"><button class="primary" style="flex:1" data-a="again">Spela igen</button><button style="flex:1" data-a="home">Till start</button></div>`;
+}
+
+/* ---------- Events ---------- */
+const A = {
+  add(){ S.names.push('Spelare '+(S.names.length+1)); persist(); render(); },
+  rm(d){ S.names.splice(+d.i,1); S.hcp.splice(+d.i,1); persist(); render(); },
+  hcp(d){ S.hcp[+d.i]=+d.v; for(let k=0;k<S.names.length;k++) if(S.hcp[k]==null) S.hcp[k]=1; persist(); render(); },
+  back(){ S.step='home'; render(); window.scrollTo(0,0); },
+  style(d){ S.style=d.m; S.step='config'; persist(); render(); window.scrollTo(0,0); if(S.mode==='spotify'&&S.sp.at){ if(!S.sp.playlists) loadPlaylists(); if(!S.sp.devices) loadDevices(); } },
+  async show(){
+    const g=S.g; if(g.checking) return;
+    if(S.mode==='spotify' && !g.cur.done){
+      g.checking=true; render(); queueYear(g.cur,true);
+      const t0=Date.now(); while(!g.cur.done && Date.now()-t0<8000) await sleep(200);
+      g.checking=false;
+    }
+    g.phase='reveal'; render();
+  },
+  pnext(){ nextSong(); },
+  compact(){ S.compact=!S.compact; store.set('compact', S.compact?'1':null); render(); },
+  mode(d){ S.mode=d.m; persist(); render(); if(S.mode==='spotify'&&S.sp.at){ if(!S.sp.playlists) loadPlaylists(); if(!S.sp.devices) loadDevices(); } },
+  login, logout(){ logout(); render(); },
+  loadurl(){ const id=parsePlaylistId(S.sp.url); if(!id){ S.sp.msg='Det där ser inte ut som en spellistlänk.'; return render(); } loadTracks(id,'länkad spellista'); },
+  devices: loadDevices,
+  spreload: spReload,
+  start: startGame,
+  slot(d){
+    if(S.g.phase==='steal'){
+      const g=S.g, i=+d.i;
+      if(g.slots.includes(i) || g.stealer==null) return;
+      g.steals=g.steals.filter(x=>x.pi!==g.stealer); g.steals.push({pi:g.stealer, slot:i}); g.stealer=null; return render();
+    }
+    const g=S.g, i=+d.i, max=g.players[g.turn].picks||1, k=g.slots.indexOf(i);
+    if(k>=0) g.slots.splice(k,1); else { if(g.slots.length>=max) g.slots.shift(); g.slots.push(i); }
+    render();
+  },
+  lock(){
+    const g=S.g; if(!g.slots.length||g.checking) return;
+    if(canSteal()){ g.phase='steal'; g.stealer=null; g.steals=[]; render(); return; }
+    A.reveal();
+  },
+  async reveal(){
+    const g=S.g; if(g.checking) return;
+    if(S.mode==='spotify' && !g.cur.done){
+      g.checking=true; render(); queueYear(g.cur,true);
+      const t0=Date.now(); while(!g.cur.done && Date.now()-t0<8000) await sleep(200);
+      g.checking=false;
+    }
+    g.steals.forEach(x=>{ g.players[x.pi].steals--; });
+    g.phase='reveal'; render();
+  },
+  stealer(d){
+    const g=S.g, i=+d.i;
+    if(g.stealer===i){ g.stealer=null; g.steals=g.steals.filter(x=>x.pi!==i); }
+    else if(g.steals.some(x=>x.pi===i)){ g.steals=g.steals.filter(x=>x.pi!==i); g.stealer=i; }
+    else g.stealer=i;
+    render();
+  },
+  next: advance,
+  play(){ playUri(S.g.cur.uri); },
+  pause(){ pause(); },
+  quit(){ if(confirm('Avsluta spelet?')){ if(S.mode==='spotify') pause(); S.view='setup'; render(); } },
+  again(){ startGame(); },
+  home(){ S.view='setup'; render(); }
+};
+app.addEventListener('click', e=>{ const b=e.target.closest('[data-a]'); if(b && !b.disabled && A[b.dataset.a]) A[b.dataset.a](b.dataset); });
+app.addEventListener('input', e=>{
+  const t=e.target;
+  if(t.dataset.p!=null){ S.names[+t.dataset.p]=t.value; persist(); const s=app.querySelector('[data-a=start]'); if(s) s.disabled=!canStart(); }
+  if(t.id==='cid') S.sp.clientId=t.value.trim()||BUILTIN_CLIENT_ID;
+  if(t.id==='plurl') S.sp.url=t.value;
+  if(t.id==='fixyr'){ const y=parseInt(t.value,10); if(y>1800&&y<2100){ S.g.fixYear=y; const pos=t.selectionStart; render(); const n=document.getElementById('fixyr'); n.focus(); try{n.setSelectionRange(pos,pos);}catch(_){} } }
+});
+app.addEventListener('change', e=>{
+  const t=e.target;
+  if(t.id==='target'){ S.target=+t.value; persist(); }
+  if(t.id==='stealsn'){ S.stealsN=+t.value; persist(); }
+  if(t.id==='pl' && t.value){ const p=(S.sp.playlists||[]).find(x=>x.id===t.value); loadTracks(t.value, p&&p.name); }
+  if(t.id==='dev'){ S.sp.device=t.value; store.set('dev',t.value); render(); }
+});
+const showPeek = on => { const el=document.getElementById('peektxt'); if(el&&S.g&&S.g.cur) el.textContent = on ? `${S.g.cur.artist} – ${S.g.cur.title}` : ''; };
+app.addEventListener('pointerdown', e=>{ if(e.target.id==='peek'){ e.preventDefault(); showPeek(true); } });
+['pointerup','pointercancel','pointerleave'].forEach(ev=>app.addEventListener(ev, e=>{ if(e.target.id==='peek') showPeek(false); }));
+app.addEventListener('contextmenu', e=>{ if(e.target.id==='peek') e.preventDefault(); });
+
+/* ---------- Init ---------- */
+(async function init(){
+  if(!S.sp.clientId && (S.sp.at||S.sp.rt)) logout();
+  const q = new URLSearchParams(location.search);
+  if(q.get('code')){
+    S.mode='spotify'; S.step='config';
+    const ver=store.get('verifier');
+    if(!ver) S.sp.msg='Inloggningen kom tillbaka till ett annat fönster än där den startades. Tryck på Logga in med Spotify igen härifrån.';
+    else { try{ await tokenRequest({grant_type:'authorization_code',code:q.get('code'),redirect_uri:REDIRECT,client_id:S.sp.clientId,code_verifier:ver}); }
+      catch(e){ S.sp.msg='Inloggningen misslyckades: '+netErr(e); } }
+    store.set('verifier',null); history.replaceState(null,'',location.pathname);
+  } else if(q.get('error')){ S.mode='spotify'; S.step='config'; S.sp.msg='Inloggningen avbröts.'; history.replaceState(null,'',location.pathname); }
+  render();
+  if(S.mode==='spotify' && S.sp.at){
+    loadPlaylists(); loadDevices();
+    if(S.sp.plId) loadTracks(S.sp.plId, 'senaste spellistan');
+  }
+})();
+</script>
+</body>
+</html>
