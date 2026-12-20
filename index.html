@@ -184,11 +184,20 @@ details summary{cursor:pointer}
 .ghosttab{opacity:.55;background:#2c2c32;color:var(--muted);border-color:#000;box-shadow:none}
 .ghosttab.hit{opacity:1;background:linear-gradient(180deg,#7fc8ff,#3a8eff);color:#04142b}
 .verdict.small{font-size:13px;padding:8px;margin-top:-4px}
+#ytwrap{position:fixed;z-index:15;left:12px;bottom:calc(84px + env(safe-area-inset-bottom));width:176px;height:99px;border-radius:8px;overflow:hidden;border:1px solid #000;box-shadow:0 8px 24px rgba(0,0,0,.6);background:#000}
+#ytwrap.hide{width:2px;height:2px;opacity:.01;pointer-events:none;right:0;bottom:0;box-shadow:none;border:0}
+#ytp{width:100%;height:100%}
+.ytcover{display:none;position:absolute;inset:0;align-items:center;justify-content:center;background:radial-gradient(circle,#2a2a2e,#0b0b0c);font:900 34px var(--mono);color:var(--accent)}
+#ytwrap.covered .ytcover{display:flex}
+.libs{display:flex;flex-direction:column;gap:8px}
+.lib{text-align:left;font-weight:700}
+.lib.on{box-shadow:inset 0 0 0 2px var(--accent),0 3px 0 #0a0a0b;color:var(--accent)}
 .list div{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-family:var(--mono)}
 </style>
 </head>
 <body>
 <main id="app"></main>
+<div id="ytwrap" class="hide"><div id="ytp"></div><div class="ytcover"><span>?</span></div></div>
 <script>
 "use strict";
 const app = document.getElementById('app');
@@ -233,6 +242,7 @@ const S = {
   hcp: Array.isArray(savedHcp) ? savedHcp : [],
   sp: { clientId: store.get('cid')||BUILTIN_CLIENT_ID, at: store.get('at'), rt: store.get('rt'), exp: +(store.get('exp')||0),
         playlists:null, plId: store.get('pl')||'', url:'', tracks:null, plName:'', devices:null, device: store.get('dev')||'', msg:'', busy:false },
+  yt: { url: store.get('ytl')||'', id:'', tracks:null, ready:false, busy:false, msg:'', prog:'' },
   g:null
 };
 function persist(){ store.set('players', JSON.stringify(S.names)); store.set('target', String(S.target)); store.set('steals', String(S.stealsN)); store.set('mode', S.mode); store.set('style', S.style); store.set('hcp', JSON.stringify(S.hcp)); }
@@ -424,7 +434,7 @@ async function demoPlay(t, fromTap){
   try{ await AUD.play(); if(g.msg){ g.msg=''; render(); } }
   catch(e){ if(!fromTap){ g.msg='Tryck ▶ Spela för att starta ljudet.'; render(); } }
 }
-async function pause(){ if(S.mode==='demo'){ try{ AUD.pause(); }catch(e){} return; } const q=S.sp.device?'?device_id='+encodeURIComponent(S.sp.device):''; try{ await api('/me/player/pause'+q,{method:'PUT'}); }catch(e){} }
+async function pause(){ if(S.mode==='youtube'){ try{ YT_P && YT_P.pauseVideo(); }catch(e){} return; } if(S.mode==='demo'){ try{ AUD.pause(); }catch(e){} return; } const q=S.sp.device?'?device_id='+encodeURIComponent(S.sp.device):''; try{ await api('/me/player/pause'+q,{method:'PUT'}); }catch(e){} }
 
 /* ---------- Årtal från MusicBrainz ---------- */
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
@@ -470,7 +480,8 @@ async function runQ(){
     try{ res = await mbYear(t); }
     catch(e){ if(e.message==='rate' && (t._tries=(t._tries||0)+1) < 3){ await sleep(3000); continue; } }
     Q.list.shift(); t._q = false; t.done = true;
-    if(res.y && res.y < t.spYear){ t.year = res.y; t.src = 'mb'; }
+    if(t.yt){ t.year = res.y; t.src = res.y ? 'mb-yt' : 'none'; }
+    else if(res.y && res.y < t.spYear){ t.year = res.y; t.src = 'mb'; }
     else t.src = res.y ? 'mb-same' : 'spotify';
     const g = S.g;
     if(S.view==='game' && g && (g.physical ? (t===g.cur && g.phase==='reveal') : (g.phase!=='reveal' && g.players[g.turn].cards.includes(t)))) render();
@@ -480,14 +491,15 @@ async function runQ(){
 }
 
 /* ---------- Game ---------- */
-function deckSource(){ return S.mode==='spotify' ? (S.sp.tracks||[]) : DEMO; }
+function deckSource(){ return S.mode==='spotify' ? (S.sp.tracks||[]) : S.mode==='youtube' ? (S.yt.tracks||[]).filter(t=>t.year) : DEMO; }
 function canStart(){
   const n = S.style==='fysiskt' ? 0 : S.names.filter(x=>x.trim()).length;
-  return (n>=1 || S.style==='fysiskt') && deckSource().length >= n+5 && (S.mode==='demo' || !!S.sp.device);
+  return (n>=1 || S.style==='fysiskt') && deckSource().length >= n+5 && (S.mode==='demo' || (S.mode==='youtube' ? !!S.yt.ready : !!S.sp.device));
 }
 function startGame(){
   persist(); if(S.mode==='demo') unlockAudio();
-  const deck = shuffle(deckSource());
+  if(S.mode==='youtube') ytGesture();
+  const deck = S.mode==='youtube' ? ytDeck() : shuffle(deckSource());
   if(S.style==='fysiskt'){
     S.g = {physical:true, players:[], deck, total:deck.length, cur:null, phase:'listen', fixYear:null, msg:''};
     if(S.mode==='spotify') deck.slice().reverse().forEach(t=>queueYear(t));
@@ -500,11 +512,13 @@ function startGame(){
 }
 function nextSong(){
   const g=S.g;
+  if(S.mode==='youtube'){ while(g.deck.length && g.deck[g.deck.length-1].done && !g.deck[g.deck.length-1].year) g.deck.pop(); }
   if(!g.deck.length){ S.view='win'; pause(); return render(); }
   g.cur=g.deck.pop(); g.slots=[]; g.steals=[]; g.stealer=null; g.phase='listen'; g.fixYear=null; g.msg=''; g.checking=false;
   if(S.mode==='spotify') queueYear(g.cur,true);
   render(); window.scrollTo(0,0);
   if(S.mode==='spotify') playUri(g.cur.uri);
+  else if(S.mode==='youtube'){ ytPlay(g.cur); if(!g.cur.done) queueYear(g.cur,true); ytPrefetch(g.deck); }
   else { demoPlay(g.cur); if(g.deck.length) previewOf(g.deck[g.deck.length-1]); }
 }
 function sorted(cards){ return cards.slice().sort((a,b)=>a.year-b.year); }
@@ -530,8 +544,130 @@ function advance(){
   g.turn=(g.turn+1)%g.players.length; nextSong();
 }
 
+/* ---------- YouTube ---------- */
+const YT_LIB = [
+  {list:'PL1Z-OXEakI6z-dEG3vYV9asg2gnfKWWhQ', name:'1980–2025 Greatest Hits', file:'greatest-hits-1980-2025.json'}
+];
+async function ytLoadLib(i){
+  const L=YT_LIB[i]; S.yt.url='https://www.youtube.com/playlist?list='+L.list; S.yt.lib=i;
+  S.yt.busy=true; S.yt.ready=false; S.yt.msg=''; S.yt.prog='Läser låtfilen…'; S.yt.id=L.list; store.set('ytl', S.yt.url); render();
+  try{
+    const r = await fetch(L.file, {cache:'no-cache'});
+    if(!r.ok) throw new Error('nofile');
+    const d = await r.json();
+    S.yt.tracks = (d.songs||[]).filter(x=>x.v && x.y).map(x=>({vid:x.v, yt:true, artist:x.a, firstArtist:(x.a||'').split(/\s*(?:,|&| x | feat\.?| ft\.?| and |\/)\s*/i)[0], title:x.t, year:x.y, unsure:!!x.osaker, done:true, meta:true, src:'file'}));
+    S.yt.prog='Laddar YouTube-spelaren…'; render();
+    await ytApi();
+    S.yt.ready=true; S.yt.prog='';
+  }catch(e){
+    if(e && (e.message==='nofile' || e instanceof TypeError || e instanceof SyntaxError)){ S.yt.busy=false; S.yt.prog=''; return ytLoad(L.list); }
+    S.yt.msg=e.message||String(e); S.yt.prog='';
+  }
+  S.yt.busy=false; render();
+}
+let YT_P=null, YT_READY=null;
+function ytApi(){
+  if(YT_READY) return YT_READY;
+  YT_READY = new Promise((res,rej)=>{
+    window.onYouTubeIframeAPIReady = ()=>{
+      YT_P = new YT.Player('ytp',{width:'100%',height:'100%',playerVars:{playsinline:1,controls:1,rel:0,modestbranding:1},
+        events:{onReady:()=>res(YT_P), onStateChange:e=>{ if(S.g && S.view==='game' && e.data===1 && S.g.msg && /Tryck/.test(S.g.msg)){ S.g.msg=''; render(); } }, onError:e=>ytErr(e)}});
+    };
+    const sc=document.createElement('script'); sc.src='https://www.youtube.com/iframe_api'; sc.onerror=()=>rej(new Error('Kunde inte ladda YouTube-spelaren.')); document.head.appendChild(sc);
+    setTimeout(()=>rej(new Error('YouTube-spelaren svarar inte.')),20000);
+  });
+  return YT_READY;
+}
+function ytListId(u){ u=(u||'').trim(); const m=u.match(/[?&;]list=([A-Za-z0-9_-]{10,})/); return m?m[1]:(/^(PL|OL|UU|FL|RD)[A-Za-z0-9_-]{10,}$/.test(u)?u:null); }
+function ytErr(e){ const g=S.g; if(!g||S.view!=='game'||!g.cur||!g.cur.yt) return;
+  g.msg='Videon går inte att spela här (blockerad för inbäddning). Tryck Hoppa över.'; g.ytBad=true; render(); }
+function ytView(){
+  const w=document.getElementById('ytwrap'); if(!w) return;
+  const inGame = S.view==='game' && S.mode==='youtube' && S.g;
+  w.className = inGame ? (S.g.phase==='reveal' || (S.g.physical && S.g.phase==='reveal') ? 'show' : 'show covered') : 'hide';
+}
+function ytGesture(){ try{ if(YT_P && YT_P.playVideo && S.g && S.g.cur) {} }catch(e){} }
+function ytPlay(t, tap){
+  if(!YT_P || !t || !t.vid) return;
+  try{
+    if(S.g) S.g.ytBad=false;
+    const cur = YT_P.getVideoData && YT_P.getVideoData().video_id;
+    if(cur===t.vid){ YT_P.playVideo(); }
+    else YT_P.loadVideoById({videoId:t.vid, startSeconds: t.start||30});
+    if(!tap) setTimeout(()=>{ try{ const st=YT_P.getPlayerState(); if(S.g && S.g.cur===t && st!==1 && st!==3){ S.g.msg='Tryck ▶ Spela för att starta ljudet.'; render(); } }catch(e){} }, 2500);
+  }catch(e){}
+}
+const ytCache = id => { try{ return JSON.parse(store.get('yt_'+id)||'null'); }catch(e){ return null; } };
+function ytSave(){ try{ store.set('yt_'+S.yt.id, JSON.stringify(S.yt.tracks.map(t=>({vid:t.vid,artist:t.artist,firstArtist:t.firstArtist,title:t.title,ytTitle:t.ytTitle,year:t.year,done:t.done,src:t.src,meta:t.meta})))); }catch(e){} }
+function parseYT(raw, author){
+  let t=raw.replace(/\s*[\(\[][^\)\]]*(official|video|audio|lyric|lyrics|visualizer|hd|hq|4k|remaster|music video|clip|live|mv)[^\)\]]*[\)\]]/ig,'')
+           .replace(/\s*\|.*$/,'').replace(/\s+(official\s+)?(music\s+)?video\s*$/i,'').replace(/["“”]/g,'').trim();
+  let artist, title;
+  const m=t.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+  if(m){ artist=m[1].trim(); title=m[2].trim(); }
+  else { artist=(author||'').replace(/\s*-\s*Topic$/i,'').replace(/VEVO$/i,'').replace(/\s*Official$/i,'').trim(); title=t; }
+  title=title.replace(/\s+(feat\.?|ft\.?|featuring)\s.+$/i,'').trim();
+  const firstArtist=artist.split(/\s*(?:,|&| x | feat\.?| ft\.?| and |\/)\s*/i)[0].trim();
+  return {artist, firstArtist, title};
+}
+async function ytMeta(t){
+  if(t.meta) return;
+  try{
+    const r = await fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+t.vid));
+    if(!r.ok){ t.meta=true; t.done=true; t.year=null; return; }
+    const j = await r.json(); t.ytTitle=j.title; Object.assign(t, parseYT(j.title, j.author_name));
+  }catch(e){ try{ const j=await jsonp('https://noembed.com/embed?url='+encodeURIComponent('https://www.youtube.com/watch?v='+t.vid)); if(j && j.title){ t.ytTitle=j.title; Object.assign(t, parseYT(j.title, j.author_name)); } else { t.done=true; t.year=null; } }catch(e2){ t.done=true; t.year=null; } }
+  t.meta=true;
+}
+async function ytLoad(id){
+  S.yt.busy=true; S.yt.ready=false; S.yt.msg=''; S.yt.prog='Laddar YouTube-spelaren…'; S.yt.id=id; store.set('ytl', S.yt.url||id); render();
+  try{
+    const c = ytCache(id);
+    await ytApi();
+    if(c && c.length){ S.yt.tracks=c.map(t=>({...t, yt:true})); }
+    else {
+      S.yt.prog='Läser spellistan…'; render();
+      const ids = await new Promise((res,rej)=>{
+        let tries=0; YT_P.cuePlaylist({listType:'playlist', list:id});
+        const iv=setInterval(()=>{ let a=null; try{ a=YT_P.getPlaylist(); }catch(e){} if(a && a.length){ clearInterval(iv); res(a); } else if(++tries>40){ clearInterval(iv); rej(new Error('Hittade inga videor. Är spellistan offentlig eller olistad?')); } },250);
+      });
+      S.yt.tracks = [...new Set(ids)].slice(0,200).map(vid=>({vid, yt:true, artist:'', title:'', year:null}));
+    }
+    // metadata in parallel (4 at a time), then years via MusicBrainz queue
+    const todo = S.yt.tracks.filter(t=>!t.meta);
+    let n=0; const total=todo.length;
+    const worker = async()=>{ while(todo.length){ const t=todo.shift(); await ytMeta(t); n++; if(n%5===0||n===total){ S.yt.prog=`Läser titlar ${n}/${total}…`; render(); } } };
+    await Promise.all([worker(),worker(),worker(),worker()]);
+    S.yt.tracks.filter(t=>t.meta && !t.done && t.title).forEach(t=>queueYear(t));
+    S.yt.ready=true; S.yt.prog=''; ytSave(); ytWatch();
+  }catch(e){ S.yt.msg=e.message||String(e); S.yt.prog=''; }
+  S.yt.busy=false; render();
+}
+let ytWatchT=null;
+function ytWatch(){ clearInterval(ytWatchT); ytWatchT=setInterval(()=>{ if(S.mode!=='youtube'||!S.yt.tracks) return; ytSave(); if(S.view==='setup') render(); if(!Q.list.length) clearInterval(ytWatchT); }, 3000); }
+function ytDeck(){
+  const all=S.yt.tracks.filter(t=>t.title && !(t.done && !t.year));
+  const known=shuffle(all.filter(t=>t.year)), rest=shuffle(all.filter(t=>!t.year));
+  // starting cards come from the end (pop), so put known-year songs last
+  return rest.concat(known);
+}
+function ytPrefetch(deck){ for(let i=deck.length-1;i>=Math.max(0,deck.length-3);i--){ const t=deck[i]; if(!t.done) queueYear(t,true); } }
+function vYouTube(){
+  const y=S.yt, tr=y.tracks||[], ok=tr.filter(t=>t.year).length, pend=tr.filter(t=>t.title && !t.done).length, bad=tr.filter(t=>t.done&&!t.year).length;
+  return `
+    <label>Bibliotek</label>
+    <div class="libs">${YT_LIB.map((L,i)=>`<button class="lib ${S.yt.lib===i&&S.yt.ready?'on':''}" data-a="ytlib" data-i="${i}" ${y.busy?'disabled':''}>▶ ${esc(L.name)}</button>`).join('')}</div>
+    <label for="yturl">…eller egen offentlig YouTube-spellista</label>
+    <div class="row"><input id="yturl" value="${esc(y.url)}" placeholder="https://www.youtube.com/playlist?list=…" autocomplete="off"><button data-a="ytload" ${y.busy?'disabled':''}>Hämta</button></div>
+    ${y.prog?`<p class="note">${esc(y.prog)}</p>`:''}
+    ${tr.length && !y.busy ? `<p class="note">${tr.length} videor · <b style="color:var(--lcd)">${ok}</b> med årtal${pend?` · ${pend} kollas (cirka 1 per sekund, spelet kan starta ändå)`:''}${bad?` · ${bad} hittades inte och hoppas över`:''}</p>` : ''}
+    <p class="note">Ingen inloggning behövs. Spellistan måste vara offentlig eller olistad. Titlar som ”Artist – Låt (Official Video)” rensas och årtalen slås upp i MusicBrainz. Videon visas först när svaret avslöjas.</p>
+    ${y.msg?`<div class="err">${esc(y.msg)}</div>`:''}`;
+}
+
 /* ---------- Render ---------- */
 function render(){
+  ytView();
   app.innerHTML = S.view==='setup' ? vSetup() : S.view==='game' ? vGame() : vWin();
 }
 function vHeader(){
@@ -565,8 +701,8 @@ function vSetup(){
     <p class="note">Tre rätt i rad ger ett extra snoförsök (aldrig fler än max). När en spelare har låst sin placering kan de andra försöka ”sno” låten genom att välja en annan plats. Rätt sno ger kortet till den som snodde.</p>
   </section>` : ''}
   <section class="panel"><h2>Låtar</h2>
-    <div class="seg"><button class="${S.mode==='demo'?'on':''}" data-a="mode" data-m="demo">Demo</button><button class="${S.mode==='spotify'?'on':''}" data-a="mode" data-m="spotify">Spotify</button></div>
-    ${S.mode==='demo' ? `<p class="note">${DEMO.length} kända låtar med 30 sekunders provlyssning från Apple Music. Ingen inloggning behövs.</p>` : vSpotify()}
+    <div class="seg"><button class="${S.mode==='demo'?'on':''}" data-a="mode" data-m="demo">Demo</button><button class="${S.mode==='spotify'?'on':''}" data-a="mode" data-m="spotify">Spotify</button><button class="${S.mode==='youtube'?'on':''}" data-a="mode" data-m="youtube">YouTube</button></div>
+    ${S.mode==='youtube' ? vYouTube() : S.mode==='demo' ? `<p class="note">${DEMO.length} kända låtar med 30 sekunders provlyssning från Apple Music. Ingen inloggning behövs.</p>` : vSpotify()}
   </section>
   <div class="bar"><div class="inner"><button class="primary" data-a="start" ${canStart()?'':'disabled'}>Starta spelet</button></div></div>`;
 }
@@ -608,6 +744,7 @@ function vSpotify(){
 }
 function yearNote(c){
   const g=S.g;
+  if(c.yt) return g.fixYear!=null?'Årtal rättat för hand':c.src==='file'?(c.unsure?'Årtal från låtfilen (osäkert, rätta gärna med "Fel årtal?")':'Årtal från låtfilen (första utgivning)'):'Första utgivning enligt MusicBrainz · '+(c.ytTitle||'');
   return g.fixYear!=null?'Årtal rättat för hand':c.src==='mb'?`Första utgivning enligt MusicBrainz · Spotify angav ${c.spYear}`:c.src==='mb-same'?'Årtalet bekräftat av MusicBrainz':S.mode==='spotify'?(c.done?'Årtal från Spotify (hittades inte i MusicBrainz)':'Kollar årtal…'):'';
 }
 function vPhys(){
@@ -660,7 +797,7 @@ function vGame(){
       ${(g.steals||[]).map(x=>{ const sw=stealWinner(), win=!ok && sw===g.players[x.pi], right=slotOk(x.slot);
         return `<div class="verdict ${win?'ok':right&&!ok?'ok':'bad'} small">${esc(g.players[x.pi].name)} ${win?'snodde kortet! +1':right&&!ok?`hade också rätt, men ${esc(sw.name)} var först`:right?'hade också rätt':'missade sitt sno'}</div>`; }).join('')}
       ${!ok && !stealWinner() ? '<p class="note" style="text-align:center;margin:-4px 0 10px">Kortet försvinner.</p>' : ''}
-      <div class="fix">Fel årtal från Spotify? <input id="fixyr" type="number" inputmode="numeric" value="${y}"></div>`;
+      <div class="fix">Fel årtal? <input id="fixyr" type="number" inputmode="numeric" value="${y}"></div>`;
   }
   const st=g.phase==='steal'; let rows=''; const rs = rev ? revSlot() : -1;
   for(let i=0;i<=tl.length;i++){
@@ -679,7 +816,7 @@ function vGame(){
     <div class="scoreboard"><div class="sbtop"><span>Topplista · mål ${S.target}</span><button class="ghost" data-a="quit">Avsluta</button></div>
       <div class="scs">${board}</div></div>
     ${top}
-    ${g.msg?`<div class="err">${esc(g.msg)}</div>`:''}
+    ${g.msg?`<div class="err">${esc(g.msg)}</div>${g.ytBad?`<div class="row" style="margin-top:8px"><button data-a="ytskip">Hoppa över låten</button></div>`:''}`:''}
     <h2 style="margin-top:18px">${esc(p.name)}s tidslinje · mål ${S.target}</h2>
     ${st ? `<div class="stealbox"><div class="sth">${g.stealer!=null?`<b>${esc(g.players[g.stealer].name)}</b> väljer en plats. Flera kan sno samma plats.`:g.steals.length?'Fler som vill sno? Tryck på ditt namn. Tryck igen för att ångra.':'Vill någon sno? Alla andra kan vara med, tryck på ditt namn.'}</div>
       <div class="stbtns">${g.players.map((x,i)=>{ if(i===g.turn) return ''; const used=g.steals.some(y=>y.pi===i); const left=x.steals-(used?1:0);
@@ -714,7 +851,7 @@ const A = {
   style(d){ S.style=d.m; S.step='config'; persist(); render(); window.scrollTo(0,0); if(S.mode==='spotify'&&S.sp.at){ if(!S.sp.playlists) loadPlaylists(); if(!S.sp.devices) loadDevices(); } },
   async show(){
     const g=S.g; if(g.checking) return;
-    if(S.mode==='spotify' && !g.cur.done){
+    if((S.mode==='spotify'||S.mode==='youtube') && !g.cur.done){
       g.checking=true; render(); queueYear(g.cur,true);
       const t0=Date.now(); while(!g.cur.done && Date.now()-t0<8000) await sleep(200);
       g.checking=false;
@@ -722,11 +859,14 @@ const A = {
     g.phase='reveal'; render();
   },
   pnext(){ nextSong(); },
+  ytskip(){ const g=S.g; if(g.physical){ nextSong(); } else { g.deck.unshift(g.cur); nextSong(); } },
   compact(){ S.compact=!S.compact; store.set('compact', S.compact?'1':null); render(); },
   mode(d){ S.mode=d.m; persist(); render(); if(S.mode==='spotify'&&S.sp.at){ if(!S.sp.playlists) loadPlaylists(); if(!S.sp.devices) loadDevices(); } },
   login, logout(){ logout(); render(); },
   loadurl(){ const id=parsePlaylistId(S.sp.url); if(!id){ S.sp.msg='Det där ser inte ut som en spellistlänk.'; return render(); } loadTracks(id,'länkad spellista'); },
   devices: loadDevices,
+  ytlib(d){ ytLoadLib(+d.i); },
+  ytload(){ S.yt.lib=null; const id=ytListId(S.yt.url); if(!id){ S.yt.msg='Det där ser inte ut som en YouTube-spellista (länken ska innehålla list=…).'; return render(); } ytLoad(id); },
   spreload: spReload,
   start: startGame,
   slot(d){
@@ -746,7 +886,7 @@ const A = {
   },
   async reveal(){
     const g=S.g; if(g.checking) return;
-    if(S.mode==='spotify' && !g.cur.done){
+    if((S.mode==='spotify'||S.mode==='youtube') && !g.cur.done){
       g.checking=true; render(); queueYear(g.cur,true);
       const t0=Date.now(); while(!g.cur.done && Date.now()-t0<8000) await sleep(200);
       g.checking=false;
@@ -762,7 +902,7 @@ const A = {
     render();
   },
   next: advance,
-  play(){ if(S.mode==='demo'){ AUD.src && AUD.src!==SILENT && AUD.currentTime>0 && !AUD.ended ? AUD.play().catch(()=>{}) : demoPlay(S.g.cur,true); return; } playUri(S.g.cur.uri); },
+  play(){ if(S.mode==='youtube'){ ytGesture(); ytPlay(S.g.cur, true); return; } if(S.mode==='demo'){ AUD.src && AUD.src!==SILENT && AUD.currentTime>0 && !AUD.ended ? AUD.play().catch(()=>{}) : demoPlay(S.g.cur,true); return; } playUri(S.g.cur.uri); },
   pause(){ pause(); },
   quit(){ if(confirm('Avsluta spelet?')){ pause(); S.view='setup'; render(); } },
   again(){ startGame(); },
@@ -774,6 +914,7 @@ app.addEventListener('input', e=>{
   if(t.dataset.p!=null){ S.names[+t.dataset.p]=t.value; persist(); const s=app.querySelector('[data-a=start]'); if(s) s.disabled=!canStart(); }
   if(t.id==='cid') S.sp.clientId=t.value.trim()||BUILTIN_CLIENT_ID;
   if(t.id==='plurl') S.sp.url=t.value;
+  if(t.id==='yturl') S.yt.url=t.value;
   if(t.id==='fixyr'){ const y=parseInt(t.value,10); if(y>1800&&y<2100){ S.g.fixYear=y; const pos=t.selectionStart; render(); const n=document.getElementById('fixyr'); n.focus(); try{n.setSelectionRange(pos,pos);}catch(_){} } }
 });
 app.addEventListener('change', e=>{
