@@ -388,7 +388,43 @@ async function playUri(uri){
             r.status===403 ? 'Uppspelning nekades (kräver Spotify Premium).' : 'Kunde inte spela: '+await errText(r);
   render();
 }
-async function pause(){ const q=S.sp.device?'?device_id='+encodeURIComponent(S.sp.device):''; try{ await api('/me/player/pause'+q,{method:'PUT'}); }catch(e){} }
+/* ---------- Demo-ljud: 30 s provlyssning via iTunes Search API ---------- */
+const AUD = new Audio(); AUD.preload='auto';
+const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+function unlockAudio(){ try{ AUD.src=SILENT; const p=AUD.play(); if(p) p.catch(()=>{}); }catch(e){} }
+const normP = x => (x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\(.*?\)|[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+let jpN=0;
+function jsonp(url, ms=10000){
+  return new Promise((res,rej)=>{
+    const cb='__tw_jp'+(++jpN), sc=document.createElement('script');
+    const done=(fn,v)=>{ clearTimeout(tm); delete window[cb]; sc.remove(); fn(v); };
+    const tm=setTimeout(()=>done(rej,new Error('timeout')),ms);
+    window[cb]=d=>done(res,d); sc.onerror=()=>done(rej,new Error('jsonp'));
+    sc.src=url+(url.includes('?')?'&':'?')+'callback='+cb; document.head.appendChild(sc);
+  });
+}
+async function previewOf(t){
+  if(t.prev!==undefined) return t.prev;
+  if(t._pp) return t._pp;
+  t._pp = (async()=>{
+    try{
+      const j = await jsonp('https://itunes.apple.com/search?media=music&entity=song&limit=8&country=SE&term='+encodeURIComponent(t.artist+' '+t.title)); const want=normP(t.title), art=normP(t.artist).split(' ')[0];
+      const hit = (j.results||[]).filter(x=>x.previewUrl).find(x=>normP(x.trackName).startsWith(want.slice(0,12)) && normP(x.artistName).includes(art)) || (j.results||[]).find(x=>x.previewUrl);
+      t.prev = hit ? hit.previewUrl : null;
+    }catch(e){ t.prev = null; }
+    return t.prev;
+  })();
+  return t._pp;
+}
+async function demoPlay(t, fromTap){
+  const g=S.g; const url = await previewOf(t);
+  if(!S.g || S.g!==g || g.cur!==t) return;
+  if(!url){ g.msg='Hittade ingen provlyssning för den här låten. DJ:n får kika och nynna!'; return render(); }
+  if(AUD.src!==url){ AUD.src=url; }
+  try{ await AUD.play(); if(g.msg){ g.msg=''; render(); } }
+  catch(e){ if(!fromTap){ g.msg='Tryck ▶ Spela för att starta ljudet.'; render(); } }
+}
+async function pause(){ if(S.mode==='demo'){ try{ AUD.pause(); }catch(e){} return; } const q=S.sp.device?'?device_id='+encodeURIComponent(S.sp.device):''; try{ await api('/me/player/pause'+q,{method:'PUT'}); }catch(e){} }
 
 /* ---------- Årtal från MusicBrainz ---------- */
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
@@ -450,7 +486,7 @@ function canStart(){
   return (n>=1 || S.style==='fysiskt') && deckSource().length >= n+5 && (S.mode==='demo' || !!S.sp.device);
 }
 function startGame(){
-  persist();
+  persist(); if(S.mode==='demo') unlockAudio();
   const deck = shuffle(deckSource());
   if(S.style==='fysiskt'){
     S.g = {physical:true, players:[], deck, total:deck.length, cur:null, phase:'listen', fixYear:null, msg:''};
@@ -464,11 +500,12 @@ function startGame(){
 }
 function nextSong(){
   const g=S.g;
-  if(!g.deck.length){ S.view='win'; return render(); }
+  if(!g.deck.length){ S.view='win'; pause(); return render(); }
   g.cur=g.deck.pop(); g.slots=[]; g.steals=[]; g.stealer=null; g.phase='listen'; g.fixYear=null; g.msg=''; g.checking=false;
   if(S.mode==='spotify') queueYear(g.cur,true);
   render(); window.scrollTo(0,0);
   if(S.mode==='spotify') playUri(g.cur.uri);
+  else { demoPlay(g.cur); if(g.deck.length) previewOf(g.deck[g.deck.length-1]); }
 }
 function sorted(cards){ return cards.slice().sort((a,b)=>a.year-b.year); }
 function year(){ return S.g.fixYear ?? S.g.cur.year; }
@@ -489,7 +526,7 @@ function advance(){
   } else p.streak=0;
   if(!isCorrect() && sw) sw.cards.push({...g.cur, year:year()});
   const w=[p,sw].find(x=>x && x.cards.length>=S.target);
-  if(w){ g.winner=w.name; S.view='win'; if(S.mode==='spotify') pause(); return render(); }
+  if(w){ g.winner=w.name; S.view='win'; pause(); return render(); }
   g.turn=(g.turn+1)%g.players.length; nextSong();
 }
 
@@ -529,7 +566,7 @@ function vSetup(){
   </section>` : ''}
   <section class="panel"><h2>Låtar</h2>
     <div class="seg"><button class="${S.mode==='demo'?'on':''}" data-a="mode" data-m="demo">Demo</button><button class="${S.mode==='spotify'?'on':''}" data-a="mode" data-m="spotify">Spotify</button></div>
-    ${S.mode==='demo' ? `<p class="note">${DEMO.length} kända låtar utan ljud. En DJ som inte gissar håller in ”Kika” och spelar upp låten på egen hand.</p>` : vSpotify()}
+    ${S.mode==='demo' ? `<p class="note">${DEMO.length} kända låtar med 30 sekunders provlyssning från Apple Music. Ingen inloggning behövs.</p>` : vSpotify()}
   </section>
   <div class="bar"><div class="inner"><button class="primary" data-a="start" ${canStart()?'':'disabled'}>Starta spelet</button></div></div>`;
 }
@@ -575,18 +612,17 @@ function yearNote(c){
 }
 function vPhys(){
   const g=S.g, c=g.cur, rev=g.phase==='reveal', nr=g.total-g.deck.length;
-  const ctrl = S.mode==='spotify' ? `<button data-a="play">▶ Spela</button><button data-a="pause">⏸ Paus</button>`
-                                  : `<button id="peek">Håll in för att kika (DJ)</button>`;
+  const ctrl = `<button data-a="play">▶ Spela</button><button data-a="pause">⏸ Paus</button>`;
   let top;
   if(!rev){
     top = `<div class="mystery"><div class="deck"><div class="vinyl"><div class="label">?</div></div><div class="eq" aria-hidden="true">${'<i></i>'.repeat(9)}</div></div><div class="btns">${ctrl}</div>
-      <div class="peek" id="peektxt">${S.mode==='demo'?'':'Låten spelas…'}</div></div>`;
+      <div class="peek" id="peektxt">Låten spelas…</div></div>`;
   } else {
     const y=year();
     top = `<div class="reveal" style="background:${cardBg(y)}">${c.img?`<img src="${esc(c.img)}" alt="">`:''}
       <div><div class="yr">${y}</div><div class="t">${esc(c.title)}</div><div>${esc(c.artist)}</div></div></div>
       <p class="note" style="text-align:center;margin:-4px 0 8px">${esc(yearNote(c))}</p>
-      ${S.mode==='spotify'?`<div class="btns" style="display:flex;gap:8px;justify-content:center;margin-bottom:8px">${ctrl}</div>`:''}
+      ${true?`<div class="btns" style="display:flex;gap:8px;justify-content:center;margin-bottom:8px">${ctrl}</div>`:''}
 `;
   }
   return `
@@ -605,15 +641,14 @@ function vGame(){
     .map(({x,i},r)=>`<div class="sc ${i===g.turn?'on':''}"><span class="rk">${r+1}</span><span class="nm">${esc(x.name)}${x.picks===2?' <small>×2</small>':''}${S.stealsN?`<i class="tk" title="Snoförsök kvar">${'●'.repeat(x.steals)}${'○'.repeat(Math.max(0,S.stealsN-x.steals))}</i>`:''}</span><b>${x.cards.length}</b></div>`).join('');
   let top;
   if(!rev){
-    const ctrl = S.mode==='spotify' ? `<button data-a="play">▶${S.compact?'':' Spela igen'}</button><button data-a="pause">⏸${S.compact?'':' Paus'}</button>`
-                                    : `<button id="peek">${S.compact?'Kika':'Håll in för att kika (DJ)'}</button>`;
+    const ctrl = `<button data-a="play">▶${S.compact?'':' Spela'}</button><button data-a="pause">⏸${S.compact?'':' Paus'}</button>`;
     top = S.compact
       ? `<div class="mystery mini"><div class="vinyl"><div class="label">?</div></div><div class="eq" aria-hidden="true">${'<i></i>'.repeat(5)}</div>
           <div class="btns">${ctrl}</div><button class="ghost sz" data-a="compact" aria-label="Visa stor skiva">▾</button>
           <div class="peek" id="peektxt">${S.mode==='demo'?'':''}</div></div>`
       : `<div class="mystery"><button class="ghost sz" data-a="compact" aria-label="Minimera">▴ Minimera</button><div class="deck"><div class="vinyl"><div class="label">?</div></div><div class="eq" aria-hidden="true">${'<i></i>'.repeat(9)}</div></div><div class="btns">
       ${ctrl}
-      </div><div class="peek" id="peektxt">${S.mode==='demo'?'':'Låten spelas…'}</div></div>`;
+      </div><div class="peek" id="peektxt">Låten spelas…</div></div>`;
   } else {
     const ok=isCorrect(), c=g.cur, y=year();
     top = `<div class="reveal" style="background:${cardBg(y)}">${c.img?`<img src="${esc(c.img)}" alt="">`:''}
@@ -727,9 +762,9 @@ const A = {
     render();
   },
   next: advance,
-  play(){ playUri(S.g.cur.uri); },
+  play(){ if(S.mode==='demo'){ AUD.src && AUD.src!==SILENT && AUD.currentTime>0 && !AUD.ended ? AUD.play().catch(()=>{}) : demoPlay(S.g.cur,true); return; } playUri(S.g.cur.uri); },
   pause(){ pause(); },
-  quit(){ if(confirm('Avsluta spelet?')){ if(S.mode==='spotify') pause(); S.view='setup'; render(); } },
+  quit(){ if(confirm('Avsluta spelet?')){ pause(); S.view='setup'; render(); } },
   again(){ startGame(); },
   home(){ S.view='setup'; render(); }
 };
