@@ -570,7 +570,7 @@ function ytApi(){
   if(YT_READY) return YT_READY;
   YT_READY = new Promise((res,rej)=>{
     window.onYouTubeIframeAPIReady = ()=>{
-      YT_P = new YT.Player('ytp',{width:'100%',height:'100%',playerVars:{playsinline:1,controls:1,rel:0,modestbranding:1},
+      YT_P = new YT.Player('ytp',{host:'https://www.youtube-nocookie.com', width:'100%',height:'100%',playerVars:{playsinline:1,controls:1,rel:0,modestbranding:1},
         events:{onReady:()=>res(YT_P), onStateChange:e=>{ if(S.g && S.view==='game' && e.data===1 && S.g.msg && /Tryck/.test(S.g.msg)){ S.g.msg=''; render(); } }, onError:e=>ytErr(e)}});
     };
     const sc=document.createElement('script'); sc.src='https://www.youtube.com/iframe_api'; sc.onerror=()=>rej(new Error('Kunde inte ladda YouTube-spelaren.')); document.head.appendChild(sc);
