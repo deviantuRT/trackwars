@@ -243,6 +243,7 @@ const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(
 function randStr(n){ const a=new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a,x=>('0'+(x%36).toString(36)).slice(-1)).join(''); }
 async function login(){
   if(!S.sp.clientId){ S.sp.msg='Fyll i ditt Client ID först.'; return render(); }
+  if(S.sp.blockUntil>Date.now()){ S.sp.msg=waitMsg(); return render(); }
   store.set('cid', S.sp.clientId===BUILTIN_CLIENT_ID?null:S.sp.clientId); persist();
   const verifier = randStr(64);
   store.set('verifier', verifier);
@@ -260,6 +261,7 @@ function tfetch(url,opt={},ms=15000){
 }
 async function tokenRequest(body){
   const r = await tfetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(body)});
+  if(r.status===429){ let body=''; try{ body=await r.clone().text(); }catch(e){} if(/QUOTA_EXCEEDED/i.test(body)) S.sp.quota=true; const ra=parseInt(r.headers.get('Retry-After')||'',10); setBlock(isNaN(ra)?(S.sp.quota?3600:60):ra); throw new Error(waitMsg()); }
   if(!r.ok) throw new Error('Token-fel ('+r.status+')');
   saveTokens(await r.json());
 }
@@ -285,20 +287,26 @@ async function api(path,opt={},retry=true){
   let r = await tfetch(url,{...opt,headers:{Authorization:'Bearer '+S.sp.at,'Content-Type':'application/json'}});
   if(r.status===401 && retry && await refresh()) return api(path,opt,false);
   if(r.status===429){
-    const ra = parseInt(r.headers.get('Retry-After')||'',10), secs = isNaN(ra) ? 30 : ra;
-    if(retry && secs<=35){
+    let body=''; try{ body = await r.clone().text(); }catch(e){}
+    const ra = parseInt(r.headers.get('Retry-After')||'',10);
+    if(/QUOTA_EXCEEDED/i.test(body)){ S.sp.quota=true; setBlock(isNaN(ra) ? 3600 : ra); throw new Error(waitMsg()); }
+    const secs = isNaN(ra) ? 60 : ra;
+    if(retry && !isNaN(ra) && secs<=35){
       const prev=S.sp.msg; S.sp.msg='Spotify bad oss vänta en stund. Försöker igen automatiskt om '+secs+' sekunder…'; render();
       await sleep(secs*1000+500); S.sp.msg=prev; render();
       return api(path,opt,false);
     }
-    S.sp.blockUntil = Date.now()+secs*1000;
+    setBlock(secs);
     throw new Error(waitMsg());
   }
   return r;
 }
+function setBlock(secs){ S.sp.blockUntil=Date.now()+secs*1000; store.set('block', String(S.sp.blockUntil)); store.set('quota', S.sp.quota?'1':null); }
 function waitMsg(){
   const s=Math.max(1,Math.ceil((S.sp.blockUntil-Date.now())/1000));
-  return 'Spotify begränsar antalet anrop just nu (för många förfrågningar). Vänta '+(s<90?s+' sekunder':Math.ceil(s/60)+' minuter')+' och tryck Försök igen.';
+  const at=new Date(S.sp.blockUntil).toLocaleTimeString('sv-SE',{hour:'2-digit',minute:'2-digit'});
+  if(S.sp.quota) return 'Spotifys kvot för ditt utvecklarkonto är slut (QUOTA_EXCEEDED). Kvoten delas av alla appar och Client ID:n på samma utvecklarkonto, så en ny app hjälper inte. Försök igen om '+(s<5400?Math.ceil(s/60)+' minuter':Math.round(s/3600)+' timmar')+', ungefär kl '+at+'. Sidan gör inga anrop till dess, om du inte trycker Försök igen.';
+  return 'Spotify har spärrat din app tillfälligt (för många förfrågningar). Spärren släpper om '+(s<90?s+' sekunder':s<5400?Math.ceil(s/60)+' minuter':Math.round(s/3600)+' timmar')+(s>=90?', ungefär kl '+at:'')+'. Sidan gör inga anrop till dess, om du inte trycker Försök igen.';
 }
 const cacheGet=(k,maxAge)=>{ try{ const o=JSON.parse(store.get(k)||'null'); return o && Date.now()-o.t<maxAge ? o.v : null; }catch(e){ return null; } };
 const cacheSet=(k,v)=>{ try{ store.set(k, JSON.stringify({t:Date.now(),v})); }catch(e){} };
@@ -332,7 +340,7 @@ async function loadDevices(){
   finally{ devBusy=false; }
   render();
 }
-async function spReload(){ S.sp.msg=''; S.sp.playlists=null; S.sp.devices=null; render(); if(S.sp.exp && Date.now()>S.sp.exp) await refresh(); if(!S.sp.at) return render(); loadPlaylists(true); loadDevices(); }
+async function spReload(){ S.sp.blockUntil=0; S.sp.quota=false; store.set('block',null); store.set('quota',null); S.sp.msg=''; S.sp.playlists=null; S.sp.devices=null; render(); if(S.sp.exp && Date.now()>S.sp.exp) await refresh(); if(!S.sp.at) return render(); loadPlaylists(true); loadDevices(); }
 function parsePlaylistId(s){
   s=(s||'').trim(); const m=s.match(/playlist[\/:]([A-Za-z0-9]{22})/);
   return m ? m[1] : (/^[A-Za-z0-9]{22}$/.test(s) ? s : null);
@@ -748,6 +756,8 @@ app.addEventListener('contextmenu', e=>{ if(e.target.id==='peek') e.preventDefau
 /* ---------- Init ---------- */
 (async function init(){
   if(!S.sp.clientId && (S.sp.at||S.sp.rt)) logout();
+  S.sp.blockUntil = +(store.get('block')||0); S.sp.quota = store.get('quota')==='1';
+  if(S.sp.blockUntil && Date.now()<S.sp.blockUntil) S.sp.msg = waitMsg();
   const q = new URLSearchParams(location.search);
   if(q.get('code')){
     S.mode='spotify'; S.step='config';
@@ -758,7 +768,7 @@ app.addEventListener('contextmenu', e=>{ if(e.target.id==='peek') e.preventDefau
     store.set('verifier',null); history.replaceState(null,'',location.pathname);
   } else if(q.get('error')){ S.mode='spotify'; S.step='config'; S.sp.msg='Inloggningen avbröts.'; history.replaceState(null,'',location.pathname); }
   render();
-  if(S.mode==='spotify' && S.sp.at){
+  if(S.mode==='spotify' && S.sp.at && !(S.sp.blockUntil>Date.now())){
     loadPlaylists(); loadDevices();
     if(S.sp.plId) loadTracks(S.sp.plId, 'senaste spellistan');
   }
