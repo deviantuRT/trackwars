@@ -371,11 +371,30 @@ const SP_LIB = [
   {id:'2QU6inmQy6STXhwAA2ZmFI', name:'70/80/90-tal', big:'70\n80\n90', sub:'Retro-hits', pal:['#e8590c','#ffd43b','#5c1a06']},
   {id:'6JuMKqg1qHycdENs7PZOJu', name:'00/10/20-tal', big:'00\n10\n20', sub:'Moderna hits', pal:['#1864ab','#66d9e8','#0b1d33']}
 ];
+// årtalsfil för Spotify: exakta årtal per låt-id + matchning mot YouTube-låtfilen
+let SPY=null, SPY_P=null;
+function spYearsLoad(){
+  if(SPY_P) return SPY_P;
+  SPY_P=(async()=>{
+    const Y={}, U=new Set(); let byT={};
+    try{ const r=await fetch('spotify-arstal.json',{cache:'no-cache'}); if(r.ok){ const d=await r.json(); Object.assign(Y,d.y||{}); (d.u||[]).forEach(x=>U.add(x));
+      if(d.match){ const r2=await fetch(d.match,{cache:'no-cache'}); if(r2.ok) ((await r2.json()).songs||[]).forEach(x=>{ const k=dzNT(x.t); (byT[k]=byT[k]||[]).push(x); }); } } }catch(e){}
+    SPY={Y,U,byT}; spMerge(); render(); return SPY;
+  })();
+  return SPY_P;
+}
+function spApplyYear(t){
+  if(!SPY || t._fy) return; t._fy=true;
+  const id=(t.uri||'').split(':').pop(); let y=SPY.Y[id], uns=SPY.U.has(id);
+  if(!y){ const c=SPY.byT[dzNT(t.title)]||[], na=dzNA(t.firstArtist); const h=c.find(x=>dzNA(x.a)===na) || c.find(x=>dzNT(x.a).includes(na) || dzNT(t.firstArtist).includes(dzNA(x.a))); if(h){ y=h.y; uns=!!h.osaker; } }
+  if(y){ t.year=y; t.src='file'; t.unsure=uns; t.done=true; }
+}
 function spSaveSel(){ store.set('pls', JSON.stringify(S.sp.sel.map(({id,name})=>({id,name})))); }
 function spMerge(){
   // slå ihop valda listor, ta bort dubbletter (samma Spotify-låt eller samma artist + titel)
+  spYearsLoad();
   const out=[], seen=new Set();
-  for(const p of S.sp.sel){ for(const t of (S.sp.byId[p.id]||[])){ const k2=norm(t.firstArtist)+'|'+norm(cleanTitle(t.title)); if(seen.has(t.uri)||seen.has(k2)) continue; seen.add(t.uri); seen.add(k2); out.push(t); } }
+  for(const p of S.sp.sel){ for(const t of (S.sp.byId[p.id]||[])){ const k2=norm(t.firstArtist)+'|'+norm(cleanTitle(t.title)); if(seen.has(t.uri)||seen.has(k2)) continue; seen.add(t.uri); seen.add(k2); spApplyYear(t); out.push(t); } }
   S.sp.tracks = out.length ? out : null;
   S.sp.plName = S.sp.sel.map(p=>p.name).join(' + ');
 }
@@ -513,6 +532,7 @@ async function runQ(){
   if(Q.running) return; Q.running = true;
   while(Q.list.length){
     const t = Q.list[0]; let res = {y:null}, waited = false;
+    if(t.src==='file'){ Q.list.shift(); t._q=false; continue; }
     try{ res = await mbYear(t); }
     catch(e){ if(e.message==='rate' && (t._tries=(t._tries||0)+1) < 3){ await sleep(3000); continue; } }
     Q.list.shift(); t._q = false; t.done = true;
@@ -889,7 +909,7 @@ function yearNote(c){
   const g=S.g;
   if(c.dz) return g.fixYear!=null?'Årtal rättat för hand':c.src==='file'?(c.unsure?'Årtal från årtalsfilen (osäkert, rätta gärna med "Fel årtal?")':'Årtal från årtalsfilen (första utgivning)'):'Första utgivning enligt MusicBrainz';
   if(c.yt) return g.fixYear!=null?'Årtal rättat för hand':c.src==='file'?(c.unsure?'Årtal från låtfilen (osäkert, rätta gärna med "Fel årtal?")':'Årtal från låtfilen (första utgivning)'):'Första utgivning enligt MusicBrainz · '+(c.ytTitle||'');
-  return g.fixYear!=null?'Årtal rättat för hand':c.src==='mb'?`Första utgivning enligt MusicBrainz · Spotify angav ${c.spYear}`:c.src==='mb-same'?'Årtalet bekräftat av MusicBrainz':S.mode==='spotify'?(c.done?'Årtal från Spotify (hittades inte i MusicBrainz)':'Kollar årtal…'):'';
+  return g.fixYear!=null?'Årtal rättat för hand':c.src==='file'?(c.unsure?'Årtal från årtalsfilen (osäkert, rätta gärna med "Fel årtal?")':'Årtal från årtalsfilen (första utgivning)'):c.src==='mb'?`Första utgivning enligt MusicBrainz · Spotify angav ${c.spYear}`:c.src==='mb-same'?'Årtalet bekräftat av MusicBrainz':S.mode==='spotify'?(c.done?'Årtal från Spotify (hittades inte i MusicBrainz)':'Kollar årtal…'):'';
 }
 function vPhys(){
   const g=S.g, c=g.cur, rev=g.phase==='reveal', nr=g.total-g.deck.length;
