@@ -189,6 +189,7 @@ details summary{cursor:pointer}
 #ytp{width:100%;height:100%}
 .ytcover{display:none;position:absolute;inset:0;align-items:center;justify-content:center;background:radial-gradient(circle,#2a2a2e,#0b0b0c);font:900 34px var(--mono);color:var(--accent)}
 #ytwrap.covered .ytcover{display:flex}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 4px 4px 10px;border-radius:999px;background:#1d1d22;border:1px solid #3a3a42;font-size:13px}.chip .x{padding:0 8px;min-height:24px;background:none;border:none;color:var(--muted,#aaa);font-size:16px;box-shadow:none}
 .libs{display:flex;flex-direction:column;gap:8px}
 .lib{text-align:left;font-weight:700}
 .lib.on{box-shadow:inset 0 0 0 2px var(--accent),0 3px 0 #0a0a0b;color:var(--accent)}
@@ -241,10 +242,12 @@ const S = {
   stealsN: store.get('steals')!=null ? +store.get('steals') : 3,
   hcp: Array.isArray(savedHcp) ? savedHcp : [],
   sp: { clientId: store.get('cid')||BUILTIN_CLIENT_ID, at: store.get('at'), rt: store.get('rt'), exp: +(store.get('exp')||0),
-        playlists:null, plId: store.get('pl')||'', url:'', tracks:null, plName:'', devices:null, device: store.get('dev')||'', msg:'', busy:false },
+        playlists:null, plId: store.get('pl')||'', sel: spLoadSel(), byId:{}, url:'', tracks:null, plName:'', devices:null, device: store.get('dev')||'', msg:'', busy:false },
   yt: { url: store.get('ytl')||'', id:'', tracks:null, ready:false, busy:false, msg:'', prog:'' },
+  dz: { url: store.get('dzl')||'', id:'', tracks:null, ready:false, busy:false, msg:'', prog:'', lib:null, skipped:0 },
   g:null
 };
+function spLoadSel(){ try{ const v=JSON.parse(store.get('pls')||'null'); if(Array.isArray(v)) return v.filter(p=>p&&p.id); }catch(e){} const old=store.get('pl'); return old?[{id:old,name:'senaste spellistan'}]:[]; }
 function persist(){ store.set('players', JSON.stringify(S.names)); store.set('target', String(S.target)); store.set('steals', String(S.stealsN)); store.set('mode', S.mode); store.set('style', S.style); store.set('hcp', JSON.stringify(S.hcp)); }
 
 /* ---------- Spotify auth (PKCE) ---------- */
@@ -355,39 +358,63 @@ function parsePlaylistId(s){
   s=(s||'').trim(); const m=s.match(/playlist[\/:]([A-Za-z0-9]{22})/);
   return m ? m[1] : (/^[A-Za-z0-9]{22}$/.test(s) ? s : null);
 }
-async function loadTracks(id, name){
-  S.sp.busy=true; S.sp.msg=''; S.sp.tracks=null; render();
-  const tc = cacheGet('tr_'+id, 12*3600e3);
-  if(tc && tc.length>=5){ S.sp.tracks=tc; S.sp.plId=id; S.sp.plName=name||'spellistan'; store.set('pl',id); tc.slice(0,20).forEach(t=>queueYear(t)); S.sp.busy=false; return render(); }
-  try{
-    let r = await api(`/playlists/${id}/items?limit=50&additional_types=track`);
-    if(r.status===404){ const r2 = await api(`/playlists/${id}/tracks?limit=50`); if(r2.ok) r=r2; }
-    if(!r.ok){
-      const t = await errText(r);
-      throw new Error(r.status===403 ? 'Spotify nekade åtkomst till spellistan. Prova en spellista du själv äger eller kopiera den till ditt konto. ('+t+')' : 'Kunde inte läsa spellistan: '+t);
-    }
-    let data = await r.json(); const out=[], seen=new Set();
-    for(;;){
-      for(const x of data.items||[]){
-        const t = x && (x.item||x.track);
-        if(!t || t.type!=='track' || t.is_local || !t.album || !t.album.release_date || seen.has(t.id)) continue;
-        seen.add(t.id);
-        const imgs=t.album.images||[];
-        const y0=parseInt(t.album.release_date.slice(0,4),10);
-        out.push({artist:t.artists.map(a=>a.name).join(', '),firstArtist:t.artists[0].name,title:t.name,year:y0,spYear:y0,uri:t.uri,img:(imgs[1]||imgs[0]||{}).url});
-      }
-      if(!data.next || out.length>=300) break;
-      await sleep(400);
-      try{ r = await api(data.next); }catch(e){ if(out.length>=10) break; throw e; }
-      if(!r.ok) break; data = await r.json();
-    }
-    if(out.length>=5) cacheSet('tr_'+id, out.map(({_q,done,src,...t})=>t));
-    S.sp.tracks=out; S.sp.plId=id; S.sp.plName=name||'spellistan'; store.set('pl',id);
-    if(out.length<5) S.sp.msg='Spellistan har för få spelbara låtar.';
-    else out.slice(0,20).forEach(t=>queueYear(t));
-  }catch(e){ S.sp.msg=e.message; }
-  S.sp.busy=false; render();
+const SP_LIB = [
+  {id:'2QU6inmQy6STXhwAA2ZmFI', name:'70/80/90-tal'},
+  {id:'6JuMKqg1qHycdENs7PZOJu', name:'00/10/20-tal'}
+];
+function spSaveSel(){ store.set('pls', JSON.stringify(S.sp.sel.map(({id,name})=>({id,name})))); }
+function spMerge(){
+  // slå ihop valda listor, ta bort dubbletter (samma Spotify-låt eller samma artist + titel)
+  const out=[], seen=new Set();
+  for(const p of S.sp.sel){ for(const t of (S.sp.byId[p.id]||[])){ const k2=norm(t.firstArtist)+'|'+norm(cleanTitle(t.title)); if(seen.has(t.uri)||seen.has(k2)) continue; seen.add(t.uri); seen.add(k2); out.push(t); } }
+  S.sp.tracks = out.length ? out : null;
+  S.sp.plName = S.sp.sel.map(p=>p.name).join(' + ');
 }
+async function fetchPlaylist(id){
+  const tc = cacheGet('tr_'+id, 12*3600e3);
+  if(tc && tc.length>=5) return tc;
+  let r = await api(`/playlists/${id}/items?limit=50&additional_types=track`);
+  if(r.status===404){ const r2 = await api(`/playlists/${id}/tracks?limit=50`); if(r2.ok) r=r2; }
+  if(!r.ok){
+    const t = await errText(r);
+    throw new Error(r.status===403 ? 'Spotify nekade åtkomst till spellistan. Prova en spellista du själv äger eller kopiera den till ditt konto. ('+t+')' : 'Kunde inte läsa spellistan: '+t);
+  }
+  let data = await r.json(); const out=[], seen=new Set();
+  // stora listor: hämta högst 6 sidor (300 låtar), utspridda slumpvis över hela listan så att alla årtionden kommer med
+  const total = data.total||0, pages = Math.ceil(total/50);
+  let offs = null;
+  if(pages>6){ const idx=[...Array(pages-1)].map((_,i)=>i+1); offs = shuffle(idx).slice(0,5).sort((a,b)=>a-b).map(i=>i*50); }
+  for(;;){
+    for(const x of data.items||[]){
+      const t = x && (x.item||x.track);
+      if(!t || t.type!=='track' || t.is_local || !t.album || !t.album.release_date || seen.has(t.id)) continue;
+      seen.add(t.id);
+      const imgs=t.album.images||[];
+      const y0=parseInt(t.album.release_date.slice(0,4),10);
+      out.push({artist:t.artists.map(a=>a.name).join(', '),firstArtist:t.artists[0].name,title:t.name,year:y0,spYear:y0,uri:t.uri,img:(imgs[1]||imgs[0]||{}).url});
+    }
+    let next = offs ? (offs.length ? `/playlists/${id}/items?limit=50&additional_types=track&offset=${offs.shift()}` : null) : data.next;
+    if(!next || out.length>=300) break;
+    await sleep(400);
+    try{ r = await api(next); }catch(e){ if(out.length>=10) break; throw e; }
+    if(!r.ok) break; data = await r.json();
+  }
+  if(out.length>=5) cacheSet('tr_'+id, out.map(({_q,done,src,...t})=>t));
+  return out;
+}
+async function addPlaylist(id, name){
+  const sp=S.sp; if(sp.sel.find(p=>p.id===id) && sp.byId[id]) return;
+  if(!sp.sel.find(p=>p.id===id)) sp.sel.push({id, name:name||'spellista'});
+  sp.busy=true; sp.msg=''; render();
+  try{
+    const tr = await fetchPlaylist(id);
+    if(tr.length<5){ sp.sel=sp.sel.filter(p=>p.id!==id); sp.msg='Spellistan har för få spelbara låtar.'; }
+    else { sp.byId[id]=tr; tr.slice(0,10).forEach(t=>queueYear(t)); }
+  }catch(e){ sp.sel=sp.sel.filter(p=>p.id!==id); sp.msg=e.message; }
+  spSaveSel(); spMerge(); sp.busy=false; render();
+}
+function removePlaylist(id){ S.sp.sel=S.sp.sel.filter(p=>p.id!==id); spSaveSel(); spMerge(); render(); }
+async function loadSelected(){ for(const p of S.sp.sel.slice()){ if(!S.sp.byId[p.id]) await addPlaylist(p.id, p.name); } }
 async function playUri(uri){
   const q = S.sp.device ? '?device_id='+encodeURIComponent(S.sp.device) : '';
   let r;
@@ -434,7 +461,7 @@ async function demoPlay(t, fromTap){
   try{ await AUD.play(); if(g.msg){ g.msg=''; render(); } }
   catch(e){ if(!fromTap){ g.msg='Tryck ▶ Spela för att starta ljudet.'; render(); } }
 }
-async function pause(){ if(S.mode==='youtube'){ try{ YT_P && YT_P.pauseVideo(); }catch(e){} return; } if(S.mode==='demo'){ try{ AUD.pause(); }catch(e){} return; } const q=S.sp.device?'?device_id='+encodeURIComponent(S.sp.device):''; try{ await api('/me/player/pause'+q,{method:'PUT'}); }catch(e){} }
+async function pause(){ if(S.mode==='youtube'){ try{ YT_P && YT_P.pauseVideo(); }catch(e){} return; } if(S.mode==='demo' || S.mode==='deezer'){ try{ AUD.pause(); }catch(e){} return; } const q=S.sp.device?'?device_id='+encodeURIComponent(S.sp.device):''; try{ await api('/me/player/pause'+q,{method:'PUT'}); }catch(e){} }
 
 /* ---------- Årtal från MusicBrainz ---------- */
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
@@ -480,7 +507,7 @@ async function runQ(){
     try{ res = await mbYear(t); }
     catch(e){ if(e.message==='rate' && (t._tries=(t._tries||0)+1) < 3){ await sleep(3000); continue; } }
     Q.list.shift(); t._q = false; t.done = true;
-    if(t.yt){ t.year = res.y; t.src = res.y ? 'mb-yt' : 'none'; }
+    if(t.yt || t.dz){ t.year = res.y; t.src = res.y ? 'mb-yt' : 'none'; }
     else if(res.y && res.y < t.spYear){ t.year = res.y; t.src = 'mb'; }
     else t.src = res.y ? 'mb-same' : 'spotify';
     const g = S.g;
@@ -491,15 +518,15 @@ async function runQ(){
 }
 
 /* ---------- Game ---------- */
-function deckSource(){ return S.mode==='spotify' ? (S.sp.tracks||[]) : S.mode==='youtube' ? (S.yt.tracks||[]).filter(t=>t.year) : DEMO; }
+function deckSource(){ return S.mode==='spotify' ? (S.sp.tracks||[]) : S.mode==='youtube' ? (S.yt.tracks||[]).filter(t=>t.year) : S.mode==='deezer' ? (S.dz.tracks||[]).filter(t=>t.year) : DEMO; }
 function canStart(){
   const n = S.style==='fysiskt' ? 0 : S.names.filter(x=>x.trim()).length;
-  return (n>=1 || S.style==='fysiskt') && deckSource().length >= n+5 && (S.mode==='demo' || (S.mode==='youtube' ? !!S.yt.ready : !!S.sp.device));
+  return (n>=1 || S.style==='fysiskt') && deckSource().length >= n+5 && (S.mode==='demo' || (S.mode==='youtube' ? !!S.yt.ready : S.mode==='deezer' ? !!S.dz.ready : !!S.sp.device));
 }
 function startGame(){
-  persist(); if(S.mode==='demo') unlockAudio();
+  persist(); if(S.mode==='demo' || S.mode==='deezer') unlockAudio();
   if(S.mode==='youtube') ytGesture();
-  const deck = S.mode==='youtube' ? ytDeck() : shuffle(deckSource());
+  const deck = S.mode==='youtube' ? ytDeck() : S.mode==='deezer' ? dzDeck() : shuffle(deckSource());
   if(S.style==='fysiskt'){
     S.g = {physical:true, players:[], deck, total:deck.length, cur:null, phase:'listen', fixYear:null, msg:''};
     if(S.mode==='spotify') deck.slice().reverse().forEach(t=>queueYear(t));
@@ -512,13 +539,14 @@ function startGame(){
 }
 function nextSong(){
   const g=S.g;
-  if(S.mode==='youtube'){ while(g.deck.length && g.deck[g.deck.length-1].done && !g.deck[g.deck.length-1].year) g.deck.pop(); }
+  if(S.mode==='youtube' || S.mode==='deezer'){ while(g.deck.length && g.deck[g.deck.length-1].done && !g.deck[g.deck.length-1].year) g.deck.pop(); }
   if(!g.deck.length){ S.view='win'; pause(); return render(); }
-  g.cur=g.deck.pop(); g.slots=[]; g.steals=[]; g.stealer=null; g.phase='listen'; g.fixYear=null; g.msg=''; g.checking=false;
+  g.cur=g.deck.pop(); g.slots=[]; g.steals=[]; g.stealer=null; g.phase='listen'; g.fixYear=null; g.msg=''; g.checking=false; g.dzBad=false;
   if(S.mode==='spotify') queueYear(g.cur,true);
   render(); window.scrollTo(0,0);
   if(S.mode==='spotify') playUri(g.cur.uri);
   else if(S.mode==='youtube'){ ytPlay(g.cur); if(!g.cur.done) queueYear(g.cur,true); ytPrefetch(g.deck); }
+  else if(S.mode==='deezer'){ dzPlay(g.cur); if(!g.cur.done) queueYear(g.cur,true); ytPrefetch(g.deck); if(g.deck.length) dzPreview(g.deck[g.deck.length-1]); }
   else { demoPlay(g.cur); if(g.deck.length) previewOf(g.deck[g.deck.length-1]); }
 }
 function sorted(cards){ return cards.slice().sort((a,b)=>a.year-b.year); }
@@ -665,6 +693,97 @@ function vYouTube(){
     ${y.msg?`<div class="err">${esc(y.msg)}</div>`:''}`;
 }
 
+/* ---------- Deezer: 30 s provlyssning via Deezers öppna API (JSONP) ---------- */
+const DZ_LIB = [
+  {id:'13639712281', name:'1980–2025 Greatest Hits', file:'deezer-greatest-hits-1980-2025.json'}
+];
+const dzNT=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s*[\(\[].*?[\)\]]/g,'').replace(/\s+-\s+.*$/,'').replace(/&/g,'and').replace(/[^a-z0-9]+/g,'');
+const dzNA=s=>dzNT((s||'').split(/\s*(?:,|&| x | feat\.?| ft\.?| and | vs\.? |\/)\s*/i)[0]);
+function dzId(u){ u=String(u||'').trim(); const m=u.match(/playlist\/(\d+)/) || u.match(/^(\d{4,})$/); return m?m[1]:null; }
+async function dzLoad(id, lib){
+  const D=S.dz; D.busy=true; D.ready=false; D.msg=''; D.tracks=null; D.lib=lib; D.id=id; D.skipped=0; store.set('dzl', D.url||id); render();
+  try{
+    let info=null;
+    if(lib!=null && DZ_LIB[lib] && DZ_LIB[lib].file){ D.prog='Läser årtalsfilen…'; render(); try{ const r=await fetch(DZ_LIB[lib].file,{cache:'no-cache'}); if(r.ok) info=await r.json(); }catch(e){} }
+    const raw=[]; let idx=0;
+    for(;;){
+      D.prog=`Hämtar låtar från Deezer… ${raw.length}`; render();
+      const j=await jsonp(`https://api.deezer.com/playlist/${id}/tracks?output=jsonp&limit=100&index=${idx}`, 15000);
+      if(j && j.error) throw new Error(j.error.code===800 ? 'Hittade ingen sådan spellista. Är den offentlig?' : 'Deezer svarade: '+(j.error.message||'fel'));
+      const data=(j&&j.data)||[]; raw.push(...data); idx+=100;
+      if(!j.next || !data.length || idx>=3000) break;
+      await sleep(150);
+    }
+    if(!raw.length) throw new Error('Spellistan verkar vara tom eller privat.');
+    const Y=(info&&info.y)||{}, U=new Set((info&&info.u)||[]), SKIP=new Set((info&&info.skip)||[]);
+    // årtal som redan finns i YouTube-låtfilen återanvänds (samma låtar), så det finns bara ett ställe att rätta på
+    let byT=null;
+    if(info && info.match){ D.prog='Läser årtal…'; render(); try{ const r=await fetch(info.match,{cache:'no-cache'}); if(r.ok){ byT={}; ((await r.json()).songs||[]).forEach(x=>{ const k=dzNT(x.t); (byT[k]=byT[k]||[]).push(x); }); } }catch(e){} }
+    const out=[];
+    for(const t of raw){
+      const k=String(t.id), artist=(t.artist&&t.artist.name)||'', title=t.title_short||t.title||'';
+      const ok=t.readable!==false && t.preview;
+      if(SKIP.has(t.id) || (!ok && lib==null)){ D.skipped++; continue; }
+      let y=Y[k]||null, uns=U.has(t.id);
+      if(!y && byT){ const c=byT[dzNT(title)]||[], na=dzNA(artist); const h=c.find(x=>dzNA(x.a)===na) || c.find(x=>dzNT(x.a).includes(na) || dzNT(artist).includes(dzNA(x.a))); if(h){ y=h.y; uns=!!h.osaker; } }
+      out.push({dz:true, id:t.id, play:t.id, prev: ok?t.preview:undefined, needAlt:!ok, artist, firstArtist:artist.split(/\s*(?:,|&| x | feat\.?| ft\.?| and |\/)\s*/i)[0],
+        title, year:y, unsure:uns, src:y?'file':null, done:!!y, meta:true});
+    }
+    D.tracks=out; D.ready=true; D.prog='';
+    if(out.some(t=>!t.done)) { out.filter(t=>!t.done).slice(0,40).forEach(t=>queueYear(t)); dzWatch(); }
+  }catch(e){ D.msg=(e&&e.message==='timeout')?'Deezer svarade inte. Försök igen om en stund.':(e&&e.message==='jsonp')?'Kunde inte nå Deezer.':(e.message||String(e)); D.prog=''; }
+  D.busy=false; render();
+}
+let dzWatchT=null;
+function dzWatch(){ clearInterval(dzWatchT); dzWatchT=setInterval(()=>{ if(S.mode!=='deezer'||!S.dz.tracks){ clearInterval(dzWatchT); return; } if(S.view==='setup') render(); if(!Q.list.length) clearInterval(dzWatchT); }, 3000); }
+function dzDeck(){
+  const all=S.dz.tracks.filter(t=>!(t.done && !t.year));
+  const known=shuffle(all.filter(t=>t.year)), rest=shuffle(all.filter(t=>!t.year));
+  return rest.concat(known);
+}
+async function dzPreview(t, fresh){
+  if(!fresh && t.prev) return t.prev;
+  if(t._pp && !fresh) return t._pp;
+  t._pp=(async()=>{
+    try{
+      if(t.needAlt){ // låten är spärrad i Sverige: leta upp en spelbar version av samma låt
+        const q=`artist:"${t.artist.replace(/"/g,'')}" track:"${t.title.replace(/"/g,'')}"`;
+        const j=await jsonp('https://api.deezer.com/search?output=jsonp&limit=10&q='+encodeURIComponent(q), 10000);
+        const h=((j&&j.data)||[]).find(d=>d.readable!==false && d.preview);
+        t.needAlt=false; if(h){ t.play=h.id; t.prev=h.preview; } else { t.prev=null; t.noPrev=true; }
+      } else { const j=await jsonp(`https://api.deezer.com/track/${t.play}?output=jsonp`, 10000); t.prev=(j && !j.error && j.preview) ? j.preview : null; }
+    }
+    catch(e){ t.prev=null; }
+    t._pp=null; return t.prev;
+  })();
+  return t._pp;
+}
+async function dzPlay(t, fromTap, retry){
+  const g=S.g; const url=await dzPreview(t, retry);
+  if(!S.g || S.g!==g || g.cur!==t) return;
+  if(!url && t.noPrev && g.phase==='listen' && !g.slots.length){ return nextSong(); } // spärrad låt utan ersättare: hoppa tyst
+  if(!url){ g.msg='Deezer har ingen provlyssning för den här låten. Tryck "Hoppa över låten".'; g.dzBad=true; return render(); }
+  if(AUD.src!==url) AUD.src=url;
+  try{ await AUD.play(); if(g.msg){ g.msg=''; g.dzBad=false; render(); } }
+  catch(e){
+    if(e && e.name==='NotAllowedError'){ if(!fromTap){ g.msg='Tryck ▶ Spela för att starta ljudet.'; render(); } return; }
+    if(!retry) return dzPlay(t, fromTap, true);   // provlyssningslänken kan ha gått ut
+    g.msg='Kunde inte spela provlyssningen. Tryck "Hoppa över låten".'; g.dzBad=true; render();
+  }
+}
+function vDeezer(){
+  const D=S.dz, tr=D.tracks||[], ok=tr.filter(t=>t.year).length, pend=tr.filter(t=>!t.done).length, bad=tr.filter(t=>t.done&&!t.year).length;
+  return `
+    <label>Bibliotek</label>
+    <div class="libs">${DZ_LIB.map((L,i)=>`<button class="lib ${D.lib===i&&D.ready?'on':''}" data-a="dzlib" data-i="${i}" ${D.busy?'disabled':''}>▶ ${esc(L.name)}</button>`).join('')}</div>
+    <label for="dzurl">…eller egen offentlig Deezer-spellista</label>
+    <div class="row"><input id="dzurl" value="${esc(D.url)}" placeholder="https://www.deezer.com/playlist/…" autocomplete="off"><button data-a="dzload" ${D.busy?'disabled':''}>Hämta</button></div>
+    ${D.prog?`<p class="note">${esc(D.prog)}</p>`:''}
+    ${tr.length && !D.busy ? `<p class="note">${tr.length} låtar · <b style="color:var(--lcd)">${ok}</b> med årtal${pend?` · ${pend} kollas (cirka 1 per sekund, spelet kan starta ändå)`:''}${bad?` · ${bad} hittades inte och hoppas över`:''}${D.skipped?` · ${D.skipped} går inte att spela i Sverige`:''}</p>` : ''}
+    <p class="note">Ingen inloggning och ingen reklam. Varje låt spelas som ett 30 sekunders provklipp från Deezer. För egna spellistor slås årtalen upp i MusicBrainz.</p>
+    ${D.msg?`<div class="err">${esc(D.msg)}</div>`:''}`;
+}
+
 /* ---------- Render ---------- */
 function render(){
   ytView();
@@ -701,8 +820,8 @@ function vSetup(){
     <p class="note">Tre rätt i rad ger ett extra snoförsök (aldrig fler än max). När en spelare har låst sin placering kan de andra försöka ”sno” låten genom att välja en annan plats. Rätt sno ger kortet till den som snodde.</p>
   </section>` : ''}
   <section class="panel"><h2>Låtar</h2>
-    <div class="seg"><button class="${S.mode==='demo'?'on':''}" data-a="mode" data-m="demo">Demo</button><button class="${S.mode==='spotify'?'on':''}" data-a="mode" data-m="spotify">Spotify</button><button class="${S.mode==='youtube'?'on':''}" data-a="mode" data-m="youtube">YouTube</button></div>
-    ${S.mode==='youtube' ? vYouTube() : S.mode==='demo' ? `<p class="note">${DEMO.length} kända låtar med 30 sekunders provlyssning från Apple Music. Ingen inloggning behövs.</p>` : vSpotify()}
+    <div class="seg"><button class="${S.mode==='demo'?'on':''}" data-a="mode" data-m="demo">Demo</button><button class="${S.mode==='spotify'?'on':''}" data-a="mode" data-m="spotify">Spotify</button><button class="${S.mode==='youtube'?'on':''}" data-a="mode" data-m="youtube">YouTube</button><button class="${S.mode==='deezer'?'on':''}" data-a="mode" data-m="deezer">Deezer</button></div>
+    ${S.mode==='youtube' ? vYouTube() : S.mode==='deezer' ? vDeezer() : S.mode==='demo' ? `<p class="note">${DEMO.length} kända låtar med 30 sekunders provlyssning från Apple Music. Ingen inloggning behövs.</p>` : vSpotify()}
   </section>
   <div class="bar"><div class="inner"><button class="primary" data-a="start" ${canStart()?'':'disabled'}>Starta spelet</button></div></div>`;
 }
@@ -729,12 +848,15 @@ function vSpotify(){
     ${sp.msg?`<div class="err">${esc(sp.msg)}</div>`:''}`;
   return `
     <div class="row" style="justify-content:space-between"><span>Ansluten till Spotify ✓</span><button class="ghost" data-a="logout">Logga ut</button></div>
-    <label for="pl">Dina spellistor</label>
+    <label>Bibliotek (välj en eller flera)</label>
+    <div class="libs">${SP_LIB.map((L,i)=>`<button class="lib ${sp.sel.find(p=>p.id===L.id)?'on':''}" data-a="splib" data-i="${i}" ${sp.busy?'disabled':''}>${sp.sel.find(p=>p.id===L.id)?'✓':'+'} ${esc(L.name)}</button>`).join('')}</div>
+    <label for="pl">Lägg till från dina spellistor</label>
     <select id="pl"><option value="">${sp.playlists?'Välj spellista…':'Laddar…'}</option>
-      ${(sp.playlists||[]).map(p=>`<option value="${p.id}" ${p.id===sp.plId?'selected':''}>${esc(p.name)}${p.n!=null?' ('+p.n+')':''}</option>`).join('')}</select>
+      ${(sp.playlists||[]).map(p=>`<option value="${p.id}">${sp.sel.find(x=>x.id===p.id)?'✓ ':''}${esc(p.name)}${p.n!=null?' ('+p.n+')':''}</option>`).join('')}</select>
     <label for="plurl">…eller klistra in en spellistlänk</label>
-    <div class="row"><input id="plurl" value="${esc(sp.url)}" placeholder="https://open.spotify.com/playlist/…"><button data-a="loadurl">Hämta</button></div>
-    <p class="note">${sp.busy?'Hämtar låtar…':sp.tracks?`<b style="color:var(--text)">${sp.tracks.length}</b> spelbara låtar från ${esc(sp.plName)}.`:''}</p>
+    <div class="row"><input id="plurl" value="${esc(sp.url)}" placeholder="https://open.spotify.com/playlist/…"><button data-a="loadurl" ${sp.busy?'disabled':''}>Lägg till</button></div>
+    ${sp.sel.length?`<div class="chips">${sp.sel.map(p=>`<span class="chip">${esc((SP_LIB.find(L=>L.id===p.id)||(sp.playlists||[]).find(x=>x.id===p.id)||p).name)}${sp.byId[p.id]?` · ${sp.byId[p.id].length}`:' · …'}<button class="x" data-a="sprm" data-id="${p.id}" aria-label="Ta bort">×</button></span>`).join('')}</div>`:''}
+    <p class="note">${sp.busy?'Hämtar låtar…':sp.tracks?`<b style="color:var(--text)">${sp.tracks.length}</b> spelbara låtar${sp.sel.length>1?' från '+sp.sel.length+' spellistor (dubbletter borttagna). Låtarna slumpas från alla valda listor':''}.`:'Välj minst en spellista.'}</p>
     <label for="dev">Spela upp på</label>
     <div class="row"><select id="dev"><option value="">${sp.devices&&!sp.devices.length?'Ingen enhet hittad':'Välj enhet…'}</option>
       ${(sp.devices||[]).map(d=>`<option value="${d.id}" ${d.id===sp.device?'selected':''}>${esc(d.name)} · ${esc(d.type)}</option>`).join('')}</select>
@@ -744,6 +866,7 @@ function vSpotify(){
 }
 function yearNote(c){
   const g=S.g;
+  if(c.dz) return g.fixYear!=null?'Årtal rättat för hand':c.src==='file'?(c.unsure?'Årtal från årtalsfilen (osäkert, rätta gärna med "Fel årtal?")':'Årtal från årtalsfilen (första utgivning)'):'Första utgivning enligt MusicBrainz';
   if(c.yt) return g.fixYear!=null?'Årtal rättat för hand':c.src==='file'?(c.unsure?'Årtal från låtfilen (osäkert, rätta gärna med "Fel årtal?")':'Årtal från låtfilen (första utgivning)'):'Första utgivning enligt MusicBrainz · '+(c.ytTitle||'');
   return g.fixYear!=null?'Årtal rättat för hand':c.src==='mb'?`Första utgivning enligt MusicBrainz · Spotify angav ${c.spYear}`:c.src==='mb-same'?'Årtalet bekräftat av MusicBrainz':S.mode==='spotify'?(c.done?'Årtal från Spotify (hittades inte i MusicBrainz)':'Kollar årtal…'):'';
 }
@@ -765,7 +888,7 @@ function vPhys(){
   return `
     <div class="row" style="justify-content:space-between;align-items:flex-start"><div class="turn">Låt<b>${nr} av ${g.total}</b></div><button class="ghost" data-a="quit">Avsluta</button></div>
     ${top}
-    ${g.msg?`<div class="err">${esc(g.msg)}</div>`:''}
+    ${g.msg?`<div class="err">${esc(g.msg)}</div>${(g.ytBad||g.dzBad)?`<div class="row" style="margin-top:8px"><button data-a="ytskip">Hoppa över låten</button></div>`:''}`:''}
     ${rev?'':`<p class="note">Placera kortet på bordet och tryck sedan ”Visa” för att se om ni har rätt.</p>`}
     <div class="bar"><div class="inner">${rev
       ? `<button class="primary" data-a="pnext">${g.deck.length?'Nästa låt →':'Avsluta leken'}</button>`
@@ -816,7 +939,7 @@ function vGame(){
     <div class="scoreboard"><div class="sbtop"><span>Topplista · mål ${S.target}</span><button class="ghost" data-a="quit">Avsluta</button></div>
       <div class="scs">${board}</div></div>
     ${top}
-    ${g.msg?`<div class="err">${esc(g.msg)}</div>${g.ytBad?`<div class="row" style="margin-top:8px"><button data-a="ytskip">Hoppa över låten</button></div>`:''}`:''}
+    ${g.msg?`<div class="err">${esc(g.msg)}</div>${(g.ytBad||g.dzBad)?`<div class="row" style="margin-top:8px"><button data-a="ytskip">Hoppa över låten</button></div>`:''}`:''}
     <h2 style="margin-top:18px">${esc(p.name)}s tidslinje · mål ${S.target}</h2>
     ${st ? `<div class="stealbox"><div class="sth">${g.stealer!=null?`<b>${esc(g.players[g.stealer].name)}</b> väljer en plats. Flera kan sno samma plats.`:g.steals.length?'Fler som vill sno? Tryck på ditt namn. Tryck igen för att ångra.':'Vill någon sno? Alla andra kan vara med, tryck på ditt namn.'}</div>
       <div class="stbtns">${g.players.map((x,i)=>{ if(i===g.turn) return ''; const used=g.steals.some(y=>y.pi===i); const left=x.steals-(used?1:0);
@@ -851,7 +974,7 @@ const A = {
   style(d){ S.style=d.m; S.step='config'; persist(); render(); window.scrollTo(0,0); if(S.mode==='spotify'&&S.sp.at){ if(!S.sp.playlists) loadPlaylists(); if(!S.sp.devices) loadDevices(); } },
   async show(){
     const g=S.g; if(g.checking) return;
-    if((S.mode==='spotify'||S.mode==='youtube') && !g.cur.done){
+    if((S.mode==='spotify'||S.mode==='youtube'||S.mode==='deezer') && !g.cur.done){
       g.checking=true; render(); queueYear(g.cur,true);
       const t0=Date.now(); while(!g.cur.done && Date.now()-t0<8000) await sleep(200);
       g.checking=false;
@@ -863,9 +986,13 @@ const A = {
   compact(){ S.compact=!S.compact; store.set('compact', S.compact?'1':null); render(); },
   mode(d){ S.mode=d.m; persist(); render(); if(S.mode==='spotify'&&S.sp.at){ if(!S.sp.playlists) loadPlaylists(); if(!S.sp.devices) loadDevices(); } },
   login, logout(){ logout(); render(); },
-  loadurl(){ const id=parsePlaylistId(S.sp.url); if(!id){ S.sp.msg='Det där ser inte ut som en spellistlänk.'; return render(); } loadTracks(id,'länkad spellista'); },
+  loadurl(){ const id=parsePlaylistId(S.sp.url); if(!id){ S.sp.msg='Det där ser inte ut som en spellistlänk.'; return render(); } S.sp.url=''; addPlaylist(id,'länkad spellista'); },
+  splib(d){ const L=SP_LIB[+d.i]; if(S.sp.sel.find(p=>p.id===L.id)) removePlaylist(L.id); else addPlaylist(L.id, L.name); },
+  sprm(d){ removePlaylist(d.id); },
   devices: loadDevices,
   ytlib(d){ ytLoadLib(+d.i); },
+  dzlib(d){ const L=DZ_LIB[+d.i]; S.dz.url='https://www.deezer.com/playlist/'+L.id; dzLoad(L.id, +d.i); },
+  dzload(){ const id=dzId(S.dz.url); if(!id){ S.dz.msg='Det där ser inte ut som en Deezer-spellista (länken ska innehålla /playlist/ och ett nummer).'; return render(); } dzLoad(id, null); },
   ytload(){ S.yt.lib=null; const id=ytListId(S.yt.url); if(!id){ S.yt.msg='Det där ser inte ut som en YouTube-spellista (länken ska innehålla list=…).'; return render(); } ytLoad(id); },
   spreload: spReload,
   start: startGame,
@@ -886,7 +1013,7 @@ const A = {
   },
   async reveal(){
     const g=S.g; if(g.checking) return;
-    if((S.mode==='spotify'||S.mode==='youtube') && !g.cur.done){
+    if((S.mode==='spotify'||S.mode==='youtube'||S.mode==='deezer') && !g.cur.done){
       g.checking=true; render(); queueYear(g.cur,true);
       const t0=Date.now(); while(!g.cur.done && Date.now()-t0<8000) await sleep(200);
       g.checking=false;
@@ -902,7 +1029,7 @@ const A = {
     render();
   },
   next: advance,
-  play(){ if(S.mode==='youtube'){ ytGesture(); ytPlay(S.g.cur, true); return; } if(S.mode==='demo'){ AUD.src && AUD.src!==SILENT && AUD.currentTime>0 && !AUD.ended ? AUD.play().catch(()=>{}) : demoPlay(S.g.cur,true); return; } playUri(S.g.cur.uri); },
+  play(){ if(S.mode==='deezer'){ AUD.src && AUD.src!==SILENT && AUD.currentTime>0 && !AUD.ended ? AUD.play().catch(()=>{}) : dzPlay(S.g.cur,true); return; } if(S.mode==='youtube'){ ytGesture(); ytPlay(S.g.cur, true); return; } if(S.mode==='demo'){ AUD.src && AUD.src!==SILENT && AUD.currentTime>0 && !AUD.ended ? AUD.play().catch(()=>{}) : demoPlay(S.g.cur,true); return; } playUri(S.g.cur.uri); },
   pause(){ pause(); },
   quit(){ if(confirm('Avsluta spelet?')){ pause(); S.view='setup'; render(); } },
   again(){ startGame(); },
@@ -915,13 +1042,14 @@ app.addEventListener('input', e=>{
   if(t.id==='cid') S.sp.clientId=t.value.trim()||BUILTIN_CLIENT_ID;
   if(t.id==='plurl') S.sp.url=t.value;
   if(t.id==='yturl') S.yt.url=t.value;
+  if(t.id==='dzurl') S.dz.url=t.value;
   if(t.id==='fixyr'){ const y=parseInt(t.value,10); if(y>1800&&y<2100){ S.g.fixYear=y; const pos=t.selectionStart; render(); const n=document.getElementById('fixyr'); n.focus(); try{n.setSelectionRange(pos,pos);}catch(_){} } }
 });
 app.addEventListener('change', e=>{
   const t=e.target;
   if(t.id==='target'){ S.target=+t.value; persist(); }
   if(t.id==='stealsn'){ S.stealsN=+t.value; persist(); }
-  if(t.id==='pl' && t.value){ const p=(S.sp.playlists||[]).find(x=>x.id===t.value); loadTracks(t.value, p&&p.name); }
+  if(t.id==='pl' && t.value){ const p=(S.sp.playlists||[]).find(x=>x.id===t.value); addPlaylist(t.value, p&&p.name); }
   if(t.id==='dev'){ S.sp.device=t.value; store.set('dev',t.value); render(); }
 });
 const showPeek = on => { const el=document.getElementById('peektxt'); if(el&&S.g&&S.g.cur) el.textContent = on ? `${S.g.cur.artist} – ${S.g.cur.title}` : ''; };
@@ -946,7 +1074,7 @@ app.addEventListener('contextmenu', e=>{ if(e.target.id==='peek') e.preventDefau
   render();
   if(S.mode==='spotify' && S.sp.at && !(S.sp.blockUntil>Date.now())){
     loadPlaylists(); loadDevices();
-    if(S.sp.plId) loadTracks(S.sp.plId, 'senaste spellistan');
+    loadSelected();
   }
 })();
 </script>
