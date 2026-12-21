@@ -190,7 +190,13 @@ details summary{cursor:pointer}
 .ytcover{display:none;position:absolute;inset:0;align-items:center;justify-content:center;background:radial-gradient(circle,#2a2a2e,#0b0b0c);font:900 34px var(--mono);color:var(--accent)}
 #ytwrap.covered .ytcover{display:flex}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 4px 4px 10px;border-radius:999px;background:#1d1d22;border:1px solid #3a3a42;font-size:13px}.chip .x{padding:0 8px;min-height:24px;background:none;border:none;color:var(--muted,#aaa);font-size:16px;box-shadow:none}
-.tops{display:flex;gap:6px;align-items:center}.awk{font-size:11px;white-space:nowrap;color:inherit;opacity:.55}.awk.on{opacity:1}
+.tops{display:flex;gap:6px;align-items:center}.awk{display:inline-flex;align-items:center;gap:5px;padding:2px 4px;min-height:0;background:none;border:none;box-shadow:none;cursor:pointer}
+.awk .lk{color:#3b2a00;opacity:.75;transition:color .2s}
+.awk.on .lk{color:#1b5e20;opacity:1}
+.awk .sw{position:relative;width:34px;height:18px;border-radius:9px;background:#2a2a2e;box-shadow:inset 0 1px 3px #000a;transition:background .2s}
+.awk.on .sw{background:#2f9e44}
+.awk .knob{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:linear-gradient(#f4f4f4,#bdbdbd);box-shadow:0 1px 2px #0008;transition:left .2s}
+.awk.on .knob{left:18px}
 .libs{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px}
 .lp{position:relative;aspect-ratio:1/1;padding:0;border:none;border-radius:6px;overflow:hidden;text-align:left;background:var(--c1);box-shadow:0 6px 14px #0008,0 2px 0 #0a0a0b;color:#fff;min-height:0}
 .lp .art{position:absolute;inset:0;background:radial-gradient(120% 90% at 100% 0%,var(--c2) 0 38%,transparent 39%),repeating-linear-gradient(-45deg,#ffffff10 0 6px,transparent 6px 14px),linear-gradient(160deg,var(--c1),var(--c3))}
@@ -838,7 +844,7 @@ async function wakeSync(){
   else if(!want && WL){ try{ await WL.release(); }catch(e){} WL=null; }
 }
 document.addEventListener('visibilitychange', wakeSync);
-function awakeBtn(){ return `<button class="ghost awk ${S.awake?'on':''}" data-a="awake" aria-pressed="${S.awake}" title="Håll skärmen tänd">${S.awake?'☀ Skärm tänd':'☾ Skärm kan släckas'}</button>`; }
+function awakeBtn(){ return `<button class="awk ${S.awake?'on':''}" data-a="awake" role="switch" aria-checked="${S.awake}" aria-label="Håll skärmen tänd" title="${S.awake?'Skärmlås av: skärmen hålls tänd':'Skärmlås på: skärmen kan släckas'}"><svg class="lk" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="${S.awake?'M8 11V7a4 4 0 0 1 7.6-1.7':'M8 11V7a4 4 0 0 1 8 0v4'}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><rect x="5" y="11" width="14" height="10" rx="2.2" fill="currentColor"/></svg><span class="sw"><span class="knob"></span></span></button>`; }
 function render(){
   ytView(); wakeSync();
   app.innerHTML = S.view==='setup' ? vSetup() : S.view==='game' ? vGame() : vWin();
