@@ -190,6 +190,7 @@ details summary{cursor:pointer}
 .ytcover{display:none;position:absolute;inset:0;align-items:center;justify-content:center;background:radial-gradient(circle,#2a2a2e,#0b0b0c);font:900 34px var(--mono);color:var(--accent)}
 #ytwrap.covered .ytcover{display:flex}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 4px 4px 10px;border-radius:999px;background:#1d1d22;border:1px solid #3a3a42;font-size:13px}.chip .x{padding:0 8px;min-height:24px;background:none;border:none;color:var(--muted,#aaa);font-size:16px;box-shadow:none}
+.tops{display:flex;gap:6px;align-items:center}.awk{font-size:11px;white-space:nowrap;color:inherit;opacity:.55}.awk.on{opacity:1}
 .libs{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px}
 .lp{position:relative;aspect-ratio:1/1;padding:0;border:none;border-radius:6px;overflow:hidden;text-align:left;background:var(--c1);box-shadow:0 6px 14px #0008,0 2px 0 #0a0a0b;color:#fff;min-height:0}
 .lp .art{position:absolute;inset:0;background:radial-gradient(120% 90% at 100% 0%,var(--c2) 0 38%,transparent 39%),repeating-linear-gradient(-45deg,#ffffff10 0 6px,transparent 6px 14px),linear-gradient(160deg,var(--c1),var(--c3))}
@@ -243,7 +244,7 @@ const DEMO = [
 let savedHcp = null; try{ savedHcp = JSON.parse(store.get('hcp')||'null'); }catch(e){}
 let savedPlayers = null; try{ savedPlayers = JSON.parse(store.get('players')||'null'); }catch(e){}
 const S = {
-  view:'setup', step:'home', compact: store.get('compact')==='1',
+  view:'setup', step:'home', awake: store.get('awake')!=='0', compact: store.get('compact')==='1',
   mode: store.get('mode') || 'demo',
   style: store.get('style') || 'digital',
   names: Array.isArray(savedPlayers) && savedPlayers.length ? savedPlayers : ['Spelare 1','Spelare 2'],
@@ -828,8 +829,18 @@ function vDeezer(){
 }
 
 /* ---------- Render ---------- */
+/* ---------- Håll skärmen tänd under en omgång (Screen Wake Lock) ---------- */
+let WL=null, WLbusy=false;
+async function wakeSync(){
+  const want = S.awake && S.view==='game' && document.visibilityState==='visible';
+  if(!('wakeLock' in navigator) || WLbusy) return;
+  if(want && !WL){ WLbusy=true; try{ WL=await navigator.wakeLock.request('screen'); WL.addEventListener('release',()=>{ WL=null; }); }catch(e){ WL=null; } WLbusy=false; }
+  else if(!want && WL){ try{ await WL.release(); }catch(e){} WL=null; }
+}
+document.addEventListener('visibilitychange', wakeSync);
+function awakeBtn(){ return `<button class="ghost awk ${S.awake?'on':''}" data-a="awake" aria-pressed="${S.awake}" title="Håll skärmen tänd">${S.awake?'☀ Skärm tänd':'☾ Skärm kan släckas'}</button>`; }
 function render(){
-  ytView();
+  ytView(); wakeSync();
   app.innerHTML = S.view==='setup' ? vSetup() : S.view==='game' ? vGame() : vWin();
 }
 function vHeader(){
@@ -929,7 +940,7 @@ function vPhys(){
 `;
   }
   return `
-    <div class="row" style="justify-content:space-between;align-items:flex-start"><div class="turn">Låt<b>${nr} av ${g.total}</b></div><button class="ghost" data-a="quit">Avsluta</button></div>
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><div class="turn">Låt<b>${nr} av ${g.total}</b></div><span class="tops">${awakeBtn()}<button class="ghost" data-a="quit">Avsluta</button></span></div>
     ${top}
     ${g.msg?`<div class="err">${esc(g.msg)}</div>${(g.ytBad||g.dzBad)?`<div class="row" style="margin-top:8px"><button data-a="ytskip">Hoppa över låten</button></div>`:''}`:''}
     ${rev?'':`<p class="note">Placera kortet på bordet och tryck sedan ”Visa” för att se om ni har rätt.</p>`}
@@ -979,7 +990,7 @@ function vGame(){
     if(i<tl.length) rows += tcard(tl[i]);
   }
   return `
-    <div class="scoreboard"><div class="sbtop"><span>Topplista · mål ${S.target}</span><button class="ghost" data-a="quit">Avsluta</button></div>
+    <div class="scoreboard"><div class="sbtop"><span>Topplista · mål ${S.target}</span><span class="tops">${awakeBtn()}<button class="ghost" data-a="quit">Avsluta</button></span></div>
       <div class="scs">${board}</div></div>
     ${top}
     ${g.msg?`<div class="err">${esc(g.msg)}</div>${(g.ytBad||g.dzBad)?`<div class="row" style="margin-top:8px"><button data-a="ytskip">Hoppa över låten</button></div>`:''}`:''}
@@ -1074,6 +1085,7 @@ const A = {
   next: advance,
   play(){ if(S.mode==='deezer'){ AUD.src && AUD.src!==SILENT && AUD.currentTime>0 && !AUD.ended ? AUD.play().catch(()=>{}) : dzPlay(S.g.cur,true); return; } if(S.mode==='youtube'){ ytGesture(); ytPlay(S.g.cur, true); return; } if(S.mode==='demo'){ AUD.src && AUD.src!==SILENT && AUD.currentTime>0 && !AUD.ended ? AUD.play().catch(()=>{}) : demoPlay(S.g.cur,true); return; } playUri(S.g.cur.uri); },
   pause(){ pause(); },
+  awake(){ S.awake=!S.awake; store.set('awake', S.awake?null:'0'); if(S.awake && !('wakeLock' in navigator) && S.g){ S.g.msg='Den här enheten kan inte hålla skärmen tänd från en webbsida (kräver iOS 18.4 eller nyare). Ändra Automatiskt lås i Inställningar i stället.'; } render(); },
   quit(){ if(confirm('Avsluta spelet?')){ pause(); S.view='setup'; render(); } },
   again(){ startGame(); },
   home(){ S.view='setup'; render(); }
