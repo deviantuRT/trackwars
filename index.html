@@ -190,9 +190,18 @@ details summary{cursor:pointer}
 .ytcover{display:none;position:absolute;inset:0;align-items:center;justify-content:center;background:radial-gradient(circle,#2a2a2e,#0b0b0c);font:900 34px var(--mono);color:var(--accent)}
 #ytwrap.covered .ytcover{display:flex}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 4px 4px 10px;border-radius:999px;background:#1d1d22;border:1px solid #3a3a42;font-size:13px}.chip .x{padding:0 8px;min-height:24px;background:none;border:none;color:var(--muted,#aaa);font-size:16px;box-shadow:none}
-.libs{display:flex;flex-direction:column;gap:8px}
-.lib{text-align:left;font-weight:700}
-.lib.on{box-shadow:inset 0 0 0 2px var(--accent),0 3px 0 #0a0a0b;color:var(--accent)}
+.libs{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px}
+.lp{position:relative;aspect-ratio:1/1;padding:0;border:none;border-radius:6px;overflow:hidden;text-align:left;background:var(--c1);box-shadow:0 6px 14px #0008,0 2px 0 #0a0a0b;color:#fff;min-height:0}
+.lp .art{position:absolute;inset:0;background:radial-gradient(120% 90% at 100% 0%,var(--c2) 0 38%,transparent 39%),repeating-linear-gradient(-45deg,#ffffff10 0 6px,transparent 6px 14px),linear-gradient(160deg,var(--c1),var(--c3))}
+.lp .disc{position:absolute;width:78%;aspect-ratio:1;right:-34%;top:11%;border-radius:50%;background:radial-gradient(circle,var(--c2) 0 14%,#111 15% 16%,#1a1a1a 17%,#0b0b0b 40%,#1c1c1c 41%,#0b0b0b 60%,#1c1c1c 61%,#0b0b0b 100%);box-shadow:-4px 0 10px #0009;transition:right .35s}
+.lp.on .disc{right:-22%}
+.lp .yr{position:absolute;left:10px;top:9px;right:30%;font:900 clamp(22px,7vw,30px)/.95 var(--sans,system-ui);letter-spacing:-.5px;text-shadow:0 2px 0 #0006;white-space:pre-line}
+.lp .ttl{position:absolute;left:10px;right:8px;bottom:28px;font:800 13px/1.15 var(--sans,system-ui);text-shadow:0 1px 2px #000a}
+.lp .src{position:absolute;left:10px;right:38px;bottom:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:700 10px var(--mono);letter-spacing:1.5px;text-transform:uppercase;opacity:.8}
+.lp .chk{position:absolute;right:8px;bottom:8px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:900 14px var(--sans,system-ui);background:#0007;border:2px solid #fff8}
+.lp.on{outline:3px solid var(--accent);outline-offset:2px}
+.lp.on .chk{background:var(--accent);border-color:var(--accent);color:#111}
+.lp:disabled{opacity:.6}
 .list div{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-family:var(--mono)}
 </style>
 </head>
@@ -359,8 +368,8 @@ function parsePlaylistId(s){
   return m ? m[1] : (/^[A-Za-z0-9]{22}$/.test(s) ? s : null);
 }
 const SP_LIB = [
-  {id:'2QU6inmQy6STXhwAA2ZmFI', name:'70/80/90-tal'},
-  {id:'6JuMKqg1qHycdENs7PZOJu', name:'00/10/20-tal'}
+  {id:'2QU6inmQy6STXhwAA2ZmFI', name:'70/80/90-tal', big:'70\n80\n90', sub:'Retro-hits', pal:['#e8590c','#ffd43b','#5c1a06']},
+  {id:'6JuMKqg1qHycdENs7PZOJu', name:'00/10/20-tal', big:'00\n10\n20', sub:'Moderna hits', pal:['#1864ab','#66d9e8','#0b1d33']}
 ];
 function spSaveSel(){ store.set('pls', JSON.stringify(S.sp.sel.map(({id,name})=>({id,name})))); }
 function spMerge(){
@@ -574,7 +583,7 @@ function advance(){
 
 /* ---------- YouTube ---------- */
 const YT_LIB = [
-  {list:'PL1Z-OXEakI6z-dEG3vYV9asg2gnfKWWhQ', name:'1980–2025 Greatest Hits', file:'greatest-hits-1980-2025.json'}
+  {list:'PL1Z-OXEakI6z-dEG3vYV9asg2gnfKWWhQ', name:'1980–2025 Greatest Hits', big:'80\n→25', sub:'Greatest Hits', pal:['#c92a2a','#ffd8a8','#2b0a0a'], file:'greatest-hits-1980-2025.json'}
 ];
 async function ytLoadLib(i){
   const L=YT_LIB[i]; S.yt.url='https://www.youtube.com/playlist?list='+L.list; S.yt.lib=i;
@@ -684,7 +693,7 @@ function vYouTube(){
   const y=S.yt, tr=y.tracks||[], ok=tr.filter(t=>t.year).length, pend=tr.filter(t=>t.title && !t.done).length, bad=tr.filter(t=>t.done&&!t.year).length;
   return `
     <label>Bibliotek</label>
-    <div class="libs">${YT_LIB.map((L,i)=>`<button class="lib ${S.yt.lib===i&&S.yt.ready?'on':''}" data-a="ytlib" data-i="${i}" ${y.busy?'disabled':''}>▶ ${esc(L.name)}</button>`).join('')}</div>
+    <div class="libs">${YT_LIB.map((L,i)=>lpCover(L,i,S.yt.lib===i&&S.yt.ready,'ytlib','','YouTube',y.busy)).join('')}</div>
     <label for="yturl">…eller egen offentlig YouTube-spellista</label>
     <div class="row"><input id="yturl" value="${esc(y.url)}" placeholder="https://www.youtube.com/playlist?list=…" autocomplete="off"><button data-a="ytload" ${y.busy?'disabled':''}>Hämta</button></div>
     ${y.prog?`<p class="note">${esc(y.prog)}</p>`:''}
@@ -693,9 +702,21 @@ function vYouTube(){
     ${y.msg?`<div class="err">${esc(y.msg)}</div>`:''}`;
 }
 
+/* ---------- Spellisteomslag (LP-stil) ---------- */
+const LP_PAL = [['#e8590c','#ffd43b','#7d1d0b'],['#1971c2','#63e6be','#14213d'],['#c2255c','#fcc2d7','#3b0a24'],['#2b8a3e','#d8f5a2','#0b2913'],['#6741d9','#ffa8a8','#1e1342']];
+function lpCover(L, i, on, action, extra, src, busy){
+  const p = L.pal || LP_PAL[i % LP_PAL.length];
+  return `<button class="lp ${on?'on':''}" style="--c1:${p[0]};--c2:${p[1]};--c3:${p[2]}" data-a="${action}" data-i="${i}" ${busy?'disabled':''} aria-pressed="${on?'true':'false'}" aria-label="${esc(L.name)}">
+    <span class="art"></span><span class="disc"></span>
+    <span class="yr">${esc(L.big||L.name)}</span>
+    <span class="ttl">${esc(L.sub||'')}</span>
+    <span class="src">${esc(src)}${extra?' · '+esc(extra):''}</span>
+    <span class="chk">${on?'✓':'+'}</span></button>`;
+}
+
 /* ---------- Deezer: 30 s provlyssning via Deezers öppna API (JSONP) ---------- */
 const DZ_LIB = [
-  {id:'13639712281', name:'1980–2025 Greatest Hits', file:'deezer-greatest-hits-1980-2025.json'}
+  {id:'13639712281', name:'1980–2025 Greatest Hits', big:'80\n→25', sub:'Greatest Hits', pal:['#5f3dc4','#eebefa','#170b33'], file:'deezer-greatest-hits-1980-2025.json'}
 ];
 const dzNT=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s*[\(\[].*?[\)\]]/g,'').replace(/\s+-\s+.*$/,'').replace(/&/g,'and').replace(/[^a-z0-9]+/g,'');
 const dzNA=s=>dzNT((s||'').split(/\s*(?:,|&| x | feat\.?| ft\.?| and | vs\.? |\/)\s*/i)[0]);
@@ -775,7 +796,7 @@ function vDeezer(){
   const D=S.dz, tr=D.tracks||[], ok=tr.filter(t=>t.year).length, pend=tr.filter(t=>!t.done).length, bad=tr.filter(t=>t.done&&!t.year).length;
   return `
     <label>Bibliotek</label>
-    <div class="libs">${DZ_LIB.map((L,i)=>`<button class="lib ${D.lib===i&&D.ready?'on':''}" data-a="dzlib" data-i="${i}" ${D.busy?'disabled':''}>▶ ${esc(L.name)}</button>`).join('')}</div>
+    <div class="libs">${DZ_LIB.map((L,i)=>lpCover(L,i,D.lib===i&&D.ready,'dzlib','','Deezer',D.busy)).join('')}</div>
     <label for="dzurl">…eller egen offentlig Deezer-spellista</label>
     <div class="row"><input id="dzurl" value="${esc(D.url)}" placeholder="https://www.deezer.com/playlist/…" autocomplete="off"><button data-a="dzload" ${D.busy?'disabled':''}>Hämta</button></div>
     ${D.prog?`<p class="note">${esc(D.prog)}</p>`:''}
@@ -849,7 +870,7 @@ function vSpotify(){
   return `
     <div class="row" style="justify-content:space-between"><span>Ansluten till Spotify ✓</span><button class="ghost" data-a="logout">Logga ut</button></div>
     <label>Bibliotek (välj en eller flera)</label>
-    <div class="libs">${SP_LIB.map((L,i)=>`<button class="lib ${sp.sel.find(p=>p.id===L.id)?'on':''}" data-a="splib" data-i="${i}" ${sp.busy?'disabled':''}>${sp.sel.find(p=>p.id===L.id)?'✓':'+'} ${esc(L.name)}</button>`).join('')}</div>
+    <div class="libs">${SP_LIB.map((L,i)=>lpCover(L,i,!!sp.sel.find(p=>p.id===L.id),'splib','','Spotify',sp.busy)).join('')}</div>
     <label for="pl">Lägg till från dina spellistor</label>
     <select id="pl"><option value="">${sp.playlists?'Välj spellista…':'Laddar…'}</option>
       ${(sp.playlists||[]).map(p=>`<option value="${p.id}">${sp.sel.find(x=>x.id===p.id)?'✓ ':''}${esc(p.name)}${p.n!=null?' ('+p.n+')':''}</option>`).join('')}</select>
